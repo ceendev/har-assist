@@ -25,6 +25,8 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	const extensionRoot = path.join(temp, 'extension');
 	const bundledAssets = new Set([
         'media/body-viewer.bundle.js',
+        'media/audit-worker.bundle.js',
+        'media/audit.css',
         'media/content-viewer.css',
 		'node_modules/@vscode/codicons/dist/codicon.css',
 		'node_modules/@vscode/codicons/dist/codicon.ttf'
@@ -61,10 +63,18 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	// Start an independent runner; inheriting the parent test context can cause
 	// Node to skip the child suite silently instead of reporting its failures.
 	delete childEnv.NODE_TEST_CONTEXT;
-	const { stdout } = await run(process.execPath, ['--test', '--test-reporter=tap', 'test/content-viewer.test.js', 'test/request-list.test.js', 'test/overview.test.js', 'test/request-path.test.js'], {
+	const suites = [
+		'test/content-viewer.test.js', 'test/request-list.test.js', 'test/overview.test.js',
+		'test/request-path.test.js', 'test/audit-view.test.js', 'test/audit-worker.test.js'
+	];
+	const { stdout } = await run(process.execPath, ['--test', '--test-reporter=tap', ...suites], {
 		cwd: root,
 		env: childEnv,
-		timeout: 120000
+		timeout: 300000
+	}).catch(error => {
+		if (error.stdout) t.diagnostic(error.stdout.trim());
+		if (error.killed) t.diagnostic('The isolated VSIX test runner timed out.');
+		throw error;
 	});
 	assert.match(stdout, /# pass [1-9]\d*\b/, 'The isolated body-viewer suite did not execute');
 	assert.match(stdout, /# fail 0\b/);

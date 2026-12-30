@@ -21,17 +21,23 @@ function entry(requestText = '{"request":{"value":1}}', responseText = '{"respon
 function createHost() {
 	const panels = [];
 	const copiedTexts = [];
+	const commands = [];
 	const uri = fsPath => ({ fsPath, toString: () => 'https://har.test/' + path.relative(root, fsPath).split(path.sep).join('/') });
 	const newPanel = () => {
-		const panel = { webview: { asWebviewUri: value => value, onDidReceiveMessage(handler) { this.handler = handler; }, postMessage: async () => true } };
+		const panel = {
+			webview: { asWebviewUri: value => value, onDidReceiveMessage(handler) { this.handler = handler; }, postMessage: async () => true },
+			reveal() { this.revealed = true; },
+			onDidDispose(fn) { this.dispose = fn; }
+		};
 		panels.push(panel);
 		return panel;
 	};
 	const vscode = {
 		env: { clipboard: { writeText: async text => { copiedTexts.push(text); } } },
-		ViewColumn: { Beside: 2 },
+		ViewColumn: { Beside: 2, Active: -1 },
+		commands: { async executeCommand(id) { commands.push(id); } },
 		Uri: { joinPath: (base, ...parts) => uri(path.resolve(base.fsPath, ...parts)) },
-		window: { createWebviewPanel(type, title, column, options) { const panel = newPanel(); panel.webview.options = options; return panel; } },
+		window: { createWebviewPanel(type, title, column, options) { const panel = newPanel(); panel.webview.options = options; return Object.assign(panel, { type, title, column }); } },
 		workspace: { openTextDocument() { throw new Error('Bodies must open in a content WebView'); } }
 	};
 	const module = { exports: {} };
@@ -42,7 +48,7 @@ function createHost() {
 	module.exports.renderHarEditor(main, module.exports.createHarDocument(uri(path.join(root, 'fixture.har'))), {
 		extensionUri: uri(root), subscriptions: [], markup: fs.readFileSync(path.join(root, 'media/analyzer.html'), 'utf8')
 	});
-	return { main, panels, copiedTexts };
+	return { main, panels, copiedTexts, commands };
 }
 
 async function openDOM(t, panel, entries = []) {

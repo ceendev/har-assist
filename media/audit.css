@@ -1,0 +1,150 @@
+:root {
+    --audit-border: var(--vscode-editorGroup-border, #8885);
+    --audit-muted: var(--vscode-descriptionForeground, #767676);
+    --audit-bg: var(--vscode-editor-background, #fff);
+    --audit-head: var(--vscode-editorGroupHeader-tabsBackground, #f4f5f6);
+    --audit-link: var(--vscode-textLink-foreground, #1465a5);
+}
+.audit-viewport {
+    min-width: 0; max-width: 100%; overflow: auto; flex: 1 1 auto;
+    font: 12px/1.55 var(--vscode-font-family, sans-serif);
+    color: var(--vscode-editor-foreground, #333);
+}
+.audit-fragment[aria-busy] { cursor: progress; }
+.audit-script-error { color: var(--vscode-errorForeground, #b62b36); font-size: 12px; }
+.inspector-section.has-audit-table {
+    display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto;
+}
+[data-table].with-audit { display: flex; flex-direction: column; min-height: 0; }
+.audit-table { border-spacing: 0; table-layout: fixed; min-width: 100%; }
+.audit-table th, .audit-table td {
+    padding: 7px 9px; border: solid var(--audit-border); border-width: 0 1px 1px 0;
+    text-align: left; vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.audit-table th {
+    user-select: none; position: sticky; top: 0; z-index: 3; font-weight: 600;
+    background: var(--audit-head); white-space: nowrap;
+}
+.audit-table th:first-child { left: 0; z-index: 4; }
+.audit-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--audit-bg); }
+.audit-table tbody tr:nth-child(even) { --row-tint: #8881; }
+.audit-table tbody tr:hover { --row-tint: var(--vscode-list-hoverBackground, #8882); }
+.audit-table tbody tr > td {
+    background-color: var(--audit-bg);
+    background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
+}
+.audit-table tr[hidden] { display: none; }
+.audit-table td:nth-child(2), .audit-table td:nth-child(7) {
+    font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums;
+}
+.audit-resizer { cursor: col-resize; position: absolute; width: 7px; right: 0; inset-block: 0; touch-action: none; }
+.audit-resizer:hover, .audit-resizer:focus-visible { background: var(--vscode-focusBorder, #1685cf); }
+.audit-name { display: flex; align-items: flex-start; padding-inline-start: min(65%, calc(var(--depth) * 14px)); font-weight: 500; }
+.audit-name > span { min-width: 0; }
+.audit-name::before { content: ""; position: absolute; left: 10px; top: 0; bottom: 0; width: min(60%, calc(var(--depth) * 14px)); background: repeating-linear-gradient(to right, transparent 0 5px, var(--audit-border) 5px 6px, transparent 6px 14px); }
+.audit-name.audit-leaf::after { content: ""; order: -1; flex: 0 0 16px; }
+.audit-name .audit-toggle {
+    font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer;
+    width: 16px; height: 19px; flex: 0 0 16px; text-align: left; position: relative;
+}
+.audit-toggle::before { content: ""; display: inline-block; width: 6px; height: 6px; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(-45deg); }
+.audit-toggle[aria-expanded=true]::before { transform: rotate(45deg); vertical-align: 2px; }
+.audit-verdict { font-weight: 600; white-space: nowrap; }
+.audit-verdict[data-status=passed] { color: var(--vscode-testing-iconPassed, #217747); }
+.audit-verdict[data-status=failed], .audit-verdict[data-status=error] { color: var(--vscode-errorForeground, #b62b36); }
+.audit-verdict[data-status=unaudited] { color: var(--vscode-editorWarning-foreground, #93630b); }
+.audit-verdict[data-status=unauditable] { color: var(--audit-muted); }
+
+.main-layout.has-reports { --request-report-width: 66px; }
+.has-reports .request-list-pane { container-type: inline-size; }
+/* Keep the report reachable without covering the scrollable request data
+   when the Inspector or one of the side groups takes most of the width. */
+@container (max-width: 400px) {
+    .has-reports .request-list-header > .request-time-header,
+    .has-reports .request-list-header > .request-status-header,
+    .has-reports .request-item > .time, .has-reports .request-item > .status {
+        position: relative; right: auto; box-shadow: none; z-index: auto;
+    }
+}
+@media (max-width: 480px) {
+    .has-reports .container.request-inspector { max-width: calc(100% - 180px); }
+}
+.request-list-header > .request-report-header, .request-item > .request-report {
+    position: sticky; right: 0; z-index: 2; background-color: var(--audit-bg);
+    align-self: stretch; display: flex; align-items: center; justify-content: center;
+}
+@container (max-width: 150px) {
+    .has-reports .request-list-header > .request-report-header,
+    .has-reports .request-item > .request-report { position: relative; right: auto; }
+}
+.request-list-header > .request-report-header { background-image: inherit; }
+.request-item > .request-report { background-image: linear-gradient(var(--request-row-highlight), var(--request-row-highlight)); }
+.request-item > .request-report, .request-list-header > .request-report-header {
+    box-shadow: -1px 0 var(--audit-border);
+}
+.audit-report-button, .audit-close, .audit-tab {
+    cursor: pointer; border: 0; background: transparent; color: var(--audit-link);
+    font: 12px var(--vscode-font-family, sans-serif); padding: 5px 8px;
+}
+.audit-report-button:hover, .audit-close:hover, .audit-tab:hover { background: var(--vscode-toolbar-hoverBackground, #8882); }
+.audit-dialog, .audit-panel {
+    font: 13px/1.6 var(--vscode-font-family, sans-serif);
+    color: var(--vscode-editor-foreground, #333); background: var(--audit-bg); overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+.audit-dialog {
+    width: min(580px, 92vw); max-height: 84vh; border: 1px solid var(--audit-border);
+    box-shadow: 0 6px 24px var(--vscode-widget-shadow, #0003); padding: 0 18px 18px; border-radius: 6px;
+}
+.audit-dialog::backdrop { background: rgb(0 0 0 / 32%); }
+.audit-dialog-header {
+    position: sticky; top: 0; background: var(--audit-bg); padding: 14px 0 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; z-index: 1;
+}
+.audit-close { font: 20px/20px sans-serif; color: inherit; }
+:is(.audit-dialog, .audit-panel) h2 { font-size: 16px; line-height: 1.4; font-weight: 600; margin: 0; }
+:is(.audit-dialog, .audit-panel) h3 { font-size: 13px; margin: 18px 0 6px; font-weight: 600; }
+.audit-meta, .audit-muted, .audit-pointer { color: var(--audit-muted); }
+.audit-pointer { display: block; font-size: 12px; }
+.audit-dialog code, .audit-panel code { background: transparent; padding: 0; }
+.audit-meta, .audit-issue-title, .audit-compare { display: flex; gap: 3px 12px; align-items: baseline; flex-wrap: wrap; }
+.audit-note { margin: 5px 0; white-space: pre-wrap; }
+.audit-stats { display: grid; gap: 1px; grid-template-columns: repeat(5,1fr); font-variant-numeric: tabular-nums; }
+.audit-stats > div { text-align: center; background: var(--audit-head); padding: 7px 0; font-size: 12px; }
+.audit-stats strong { font-weight: 500; font-size: 18px; display: block; }
+.audit-stats .audit-verdict { font-weight: 400; white-space: normal; }
+.audit-issue { padding: 10px 0; border-top: 1px solid var(--audit-border); }
+.audit-issue .audit-note { margin-bottom: 0; }
+.audit-compare { font: 12px/1.6 var(--vscode-editor-font-family, monospace); margin: 5px 0; }
+.audit-warnings { margin: 10px 0; border-left: 3px solid var(--vscode-editorWarning-foreground, #bf7612); padding: 4px 10px; }
+.audit-warnings summary { cursor: pointer; font-weight: 600; }
+
+
+.toolbar-controls [data-audit-panel] {
+    flex: none; height: 34px; border: 1px solid var(--vscode-button-border, var(--audit-border));
+    padding: 0 10px; white-space: nowrap; cursor: pointer; font: inherit; font-size: 12px;
+    background: var(--vscode-button-secondaryBackground, var(--audit-head));
+    color: var(--vscode-button-secondaryForeground, inherit); border-radius: 3px;
+}
+.toolbar-controls [data-audit-panel]:hover { background: var(--vscode-button-secondaryHoverBackground, #8883); }
+.audit-alert { padding: 0 10px; flex: none; font-size: 12px; max-height: 35%; overflow-y: auto; }
+.audit-tab-page body { margin: 0; padding: 0; background: var(--audit-bg); }
+.audit-panel { margin: 0 auto; max-width: 940px; padding: 0 16px 24px; }
+.audit-panel > section { padding-top: 16px; }
+.audit-panel :is(pre, code) {
+    font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.audit-panel pre { padding: 10px; background: var(--vscode-textCodeBlock-background, var(--audit-head)); }
+.audit-tabs { display: flex; position: sticky; top: 0; background: var(--audit-bg); border-bottom: 1px solid var(--audit-border); }
+.audit-tab { color: var(--audit-muted); padding: 10px 16px; font-size: 13px; border-bottom: 2px solid transparent; }
+.audit-tab[aria-selected=true] { color: inherit; border-bottom-color: var(--vscode-focusBorder, #0673cf); }
+.audit-original { margin: 12px 0; }
+.audit-original summary, .audit-context summary { cursor: pointer; padding: 4px 0; font-weight: 500; }
+.audit-context h2 { margin-bottom: 12px; }
+.audit-context details > :is(details, .context-row) {
+    margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--audit-border);
+}
+.audit-context .context-row { display: grid; grid-template-columns: minmax(50px, 2fr) 3fr; gap: 8px; padding: 5px 0; }
+.context-row code { color: var(--vscode-debugTokenExpression-string, var(--audit-link)); }
+.audit-context summary:hover, .audit-context .context-row:hover { background: var(--vscode-list-hoverBackground, #8881); }

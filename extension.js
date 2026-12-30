@@ -84,6 +84,7 @@ function renderHarEditor(panel, document, context) {
 			<meta name="viewport" content="width=device-width, initial-scale=1.0">
 			<link rel="stylesheet" href="${panel.webview.asWebviewUri(bodyViewerCssPath)}">
 			<link rel="stylesheet" href="${panel.webview.asWebviewUri(cssPath)}">
+			<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit.css'))}">
 			<link href="${panel.webview.asWebviewUri(codiconsPath)}" rel="stylesheet" />
 		</head>
 		<body>
@@ -95,13 +96,45 @@ function renderHarEditor(panel, document, context) {
 		</body>
 		</html>`;
 
+	const sides = new Map();
 	panel.webview.onDidReceiveMessage(async message => {
+		if (!message || typeof message !== 'object') return;
+		if (message.action === 'openAuditPanel' && ['context', 'audit'].includes(message.panel) && typeof message.auditLog === 'string') {
+			const kind = message.panel;
+			if (sides.has(kind)) {
+				const existing = sides.get(kind);
+				if (existing) existing.reveal(existing.viewColumn);
+				return;
+			}
+			sides.set(kind, null);
+			try {
+				if (panel.active === false) panel.reveal(panel.viewColumn);
+				const isContext = kind === 'context';
+				await vscode.commands.executeCommand(isContext ? 'workbench.action.newGroupLeft' : 'workbench.action.newGroupRight');
+				const side = openViewer(context, kind, isContext ? 'HAR 上下文' : 'HAR 审计', vscode.ViewColumn.Active,
+					{ panel: kind, auditLog: message.auditLog });
+				sides.set(kind, side);
+				side.onDidDispose(() => sides.delete(kind));
+			} catch (error) {
+				sides.delete(kind);
+				vscode.window.showErrorMessage('无法打开 HAR 标签页。' + error.message);
+			}
+			return;
+		}
 		if (message.action === 'copyBody') {
 			await copyBody(panel.webview, message);
 			return;
 		}
 		if (message.action === 'openNewTab' && typeof message.text === 'string') {
-			openBodyEditor(context, message.text, message.mimeType || (message.json ? 'application/json' : 'text/plain'), message.source, { encoding: message.encoding, mode: message.mode, baseURL: message.baseURL });
+			const options = { encoding: message.encoding, mode: message.mode, baseURL: message.baseURL };
+			if (typeof message.auditLog === 'string' && Number.isSafeInteger(message.entryIndex) && message.entryIndex >= 0) {
+				options.auditLog = message.auditLog;
+				options.entryIndex = message.entryIndex;
+				options.source = message.source === 'request' ? 'request' : 'response';
+			}
+			const mimeType = message.mimeType || (message.json ? 'application/json' : 'text/plain');
+			openViewer(context, 'body', message.source === 'request' ? 'HAR 请求体' : 'HAR 响应体', vscode.ViewColumn.Beside,
+				{ text: message.text, mimeType, ...options });
 			return;
 		}
 
@@ -129,8 +162,8 @@ async function copyBody(webview, message) {
 	await webview.postMessage({ command: 'copyBodyResult', id: message.id, success });
 }
 
-function openBodyEditor(context, text, mimeType, source, options) {
-	const panel = vscode.window.createWebviewPanel('har-assist.body', source === 'request' ? 'HAR 请求体' : 'HAR 响应体', vscode.ViewColumn.Beside, {
+function openViewer(context, kind, title, column, data) {
+	const panel = vscode.window.createWebviewPanel('har-assist.' + kind, title, column, {
 		enableScripts: true,
 		retainContextWhenHidden: true,
 		localResourceRoots: [context.extensionUri]
@@ -138,15 +171,18 @@ function openBodyEditor(context, text, mimeType, source, options) {
 	const viewerScript = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'body-viewer.bundle.js'));
 	const viewerCss = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'content-viewer.css'));
 	const panelScript = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'body-panel.js'));
-	const payload = JSON.stringify({ text, mimeType, ...options }).replace(/</g, '\\u003c');
-	panel.webview.html = `<!doctype html><html class="body-tab" lang="zh-CN"><head><meta charset="utf-8">
+	const payload = JSON.stringify(data).replace(/</g, '\\u003c');
+	const body = kind === 'body';
+	panel.webview.html = `<!doctype html><html class="${body ? 'body-tab' : 'audit-tab-page'}" lang="zh-CN"><head><meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<link rel="stylesheet" href="${viewerCss}"></head>
-		<body><div id="body-editor" class="body-viewer"></div>
+		<link rel="stylesheet" href="${viewerCss}">
+		<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit.css'))}"></head>
+		<body><main id="body-editor" class="${body ? 'body-viewer' : 'audit-panel'}"></main>
 		<script id="body-payload" type="application/json">${payload}</script>
 		<script src="${viewerScript}"></script><script src="${panelScript}"></script>
 		</body></html>`;
-	panel.webview.onDidReceiveMessage(message => copyBody(panel.webview, message), undefined, context.subscriptions);
+	if (body) panel.webview.onDidReceiveMessage(message => copyBody(panel.webview, message), undefined, context.subscriptions);
+	return panel;
 }
 
 module.exports = {

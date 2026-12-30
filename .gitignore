@@ -3,3 +3,4 @@ node_modules
 *.vsix
 localTest.har
 /media/body-viewer.bundle.js
+/media/audit-worker.bundle.js

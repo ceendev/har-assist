@@ -20,7 +20,7 @@ test('request tabs follow the requested order and Path lists numbered path segme
     const items = urls.map(([url]) => withURL(url)), captured = JSON.stringify(items);
     const ui = await openDOM(t, createHost().main, items);
     const tabs = Array.from(ui.window.document.querySelectorAll('.request-panel .tab'), el => el.textContent);
-    assert.deepEqual(tabs, ['总览', '原始', '路径', '参数', '请求头', '请求体', 'Cookies', '备注']);
+    assert.deepEqual(tabs, ['总览', '原始', '主机', '路径', '参数', '请求头', '请求体', 'Cookies', '备注']);
     assert.equal(ui.query('.response-panel .tab[name="路径"]'), null);
     ui.click('.request-items [index="0"]', true);
     ui.click('.request-panel .tab[name="参数"]');
@@ -34,7 +34,7 @@ test('request tabs follow the requested order and Path lists numbered path segme
         ui.click('.request-items [index="' + index + '"]');
         assert.equal(ui.query('.request-path').classList.contains('show'), true);
         assert.deepEqual(values(ui), segments.map((value, i) => [String(i + 1), value]));
-        assert.deepEqual(Array.from(ui.query('.data-table-header').children, el => el.textContent), ['序号', '路径值']);
+        assert.deepEqual(Array.from(ui.query('.request-path .data-table-header').children, el => el.textContent), ['序号', '路径值']);
         assert.equal(ui.query('.request-path-table').querySelectorAll('.data-table-column-resizer').length, 1);
         assert.equal(ui.window.getComputedStyle(ui.query('.request-path-empty')).display === 'none', segments.length > 0);
     }

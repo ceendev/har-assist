@@ -1,0 +1,83 @@
+// This entire program runs inside QuickJS. No host functions or DOM nodes
+// are exposed. Input and output cross the boundary as JSON strings.
+"use strict";
+(() => {
+    const input = JSON.parse(globalThis.auditInput, (key, value) => {
+        if (typeof value !== 'string' || value[0] !== '\0') return value;
+        if (value.startsWith('\0i')) return BigInt(value.slice(2));
+        return value.slice(1);
+    });
+    delete globalThis.auditInput;
+    function freeze(root) {
+        const stack = [root];
+        while (stack.length) {
+            const value = stack.pop();
+            if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+                Object.freeze(value);
+                for (const k of Object.keys(value)) stack.push(value[k]);
+            }
+        }
+        return root;
+    }
+    const log = freeze(input.log);
+    const entry = log.entries[input.entryIndex];
+    const request = entry?.request, response = entry?.response;
+    const context = Object.create(null), script = Object.create(null);
+    const names = new Set(input.contextNames);
+    for (const item of Array.isArray(log._context) ? log._context : []) {
+        if (names.has(item?.name)) context[item.name] = item.value;
+    }
+    const scriptNames = new Set(input.scriptNames);
+    for (const item of Array.isArray(log._script) ? log._script : []) {
+        if (!scriptNames.has(item?.name)) continue;
+        let fn;
+        Object.defineProperty(script, item.name, {
+            enumerable:true,
+            get() {
+                if (!fn) {
+                    fn = Function('"use strict";return (\n' + item.source + '\n)')();
+                    if (typeof fn !== 'function') throw Error('脚本不是函数');
+                }
+                return fn;
+            }
+        });
+    }
+
+    const elements = input.elements;
+    for (const el of elements) {
+        el.nextElementSibling = elements[el.next] || null;
+        el.previousElementSibling = elements[el.previous] || null;
+        Object.defineProperty(el, 'innerText', {
+            get() { return this.textContent; },
+            set(text) { this.textContent = String(text); }
+        });
+        if (el.tagName === 'OUTPUT') Object.defineProperty(el,'value',{
+            get() { return this.textContent; },
+            set(value) { this.textContent = String(value); }
+        });
+    }
+    const document = Object.freeze({
+        getElementById(id) { return elements.find(el => el.id === id) || null; },
+        querySelector(selector) {
+            if (selector.startsWith('#')) return this.getElementById(selector.slice(1));
+            if (selector.startsWith('.')) return elements.find(el => el.className?.split(/\s+/).includes(selector.slice(1))) || null;
+            return elements.find(el => el.tagName === selector.toUpperCase()) || null;
+        }
+    });
+    const data = {log, entry, request, response, context:freeze(context), script:Object.freeze(script),
+        audit:freeze(input.audit), field:freeze(input.field), document};
+    for (const [key, value] of Object.entries(data)) Object.defineProperty(globalThis,key,{value});
+    const target = elements[input.target];
+    const event = {target, currentTarget:target, type:input.event, preventDefault() {}, stopPropagation() {}};
+    const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+    function fail(error) {
+        globalThis.auditOutput = JSON.stringify({error:String(error).slice(0,1000)});
+    }
+    try {
+        new AsyncFunction('event','"use strict";\n' + input.handler).call(target,event).then(() => {
+            globalThis.auditOutput = JSON.stringify({elements:elements.map(el => ({
+                textContent: String(el.textContent ?? ''), value: String(el.value ?? ''), checked: Boolean(el.checked)
+            }))});
+        }).catch(fail);
+    } catch (error) { fail(error); }
+})();

@@ -15,6 +15,14 @@ The following MIT-licensed components also retain their attribution here:
 
 - [jQuery 3.3.1](https://jquery.com/), (c) JS Foundation and other contributors.
   The original notice remains in `media/jquery.min.js`.
+- [lossless-json](https://github.com/josdejong/lossless-json), copyright (c)
+  2016-2026 Jos de Jong. Its license is included under `node_modules/lossless-json`.
+- [quickjs-emscripten 0.32.0](https://github.com/justjake/quickjs-emscripten),
+  copyright (c) 2019-2024 Jake Teton-Landis. The worker bundles
+  `quickjs-emscripten-core` and the single-file browser release.
+- [QuickJS JavaScript Engine](https://bellard.org/quickjs/), copyright (c)
+  2017-2021 Fabrice Bellard and copyright (c) 2017-2021 Charlie Gordon.
+  Its WebAssembly build runs inside the audit worker.
 
 ## MIT license
 

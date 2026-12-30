@@ -55,15 +55,15 @@ published version cannot be reused; increment the version for every release.
 
 ## Package contents and checks
 
-`.vscodeignore` is a runtime allowlist. `npm run build` bundles the content viewer,
-CodeMirror and only the required languages into `media/body-viewer.bundle.js`.
-The generated bundle is ignored by Git and rebuilt by `npm run check` and VSCE's
-`vscode:prepublish` hook. Ship it with the viewer CSS and Codicons CSS/font, not
-library source trees or development tooling. Keep dependency license, notice and
-package metadata files for attribution. JSONEditor/Ace are no longer dependencies.
+`.vscodeignore` is a runtime allowlist. `npm run build` bundles the viewers,
+CodeMirror and lossless JSON support into `media/body-viewer.bundle.js`. The
+separate `media/audit-worker.bundle.js` contains QuickJS and its WebAssembly
+runtime for local, user-triggered audit checks. Git ignores both generated
+files. `npm run check` and VSCE's `vscode:prepublish` hook rebuild them.
+Ship the bundles, viewer styles, Codicons CSS/font and dependency notices.
 
 `npm run check:package` extracts the actual VSIX into a temporary directory and
-runs the content-viewer tests using only its packaged runtime resources. It also
+runs viewer and audit tests using only its packaged runtime resources. It also
 checks CSS image/font references, licenses, and size budgets (1 MiB compressed,
 3 MiB installed). Both publishing workflows run this check before uploading.
 The check requires `unzip`, available on the Ubuntu runners and macOS.

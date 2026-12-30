@@ -2,6 +2,15 @@
 
 All notable changes to Har Assist are documented here.
 
+## Unreleased
+
+- Read optional HAR Audit 1.0 context, scripts, request reports and file reports.
+  Validate field counts and references while keeping the original report available.
+- Add the Host tab, expandable field tables and a body audit mode that also works
+  in standalone tabs. Move the case toggle inside the search box.
+- Render scoped HTML and CSS with read-only HAR data. Run interactive checks
+  in an isolated QuickJS worker on user action.
+
 ## 0.1.30
 
 - Rename the HTML preview confirmation button to “确认预览”; keep the risk notice

@@ -1,6 +1,8 @@
 var har;
 var reqs = [];
 var selectedReq;
+var selectedAudit = {};
+var auditFile;
 var selectedIndex = -1;
 var visibleIndicies = [];
 
@@ -461,7 +463,7 @@ function runSearch() {
 }
 
 function handleRequestNavigation(event) {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector(".audit-dialog[open]") ||
         (event.key != "ArrowUp" && event.key != "ArrowDown") || visibleIndicies.length == 0 ||
         $(event.target).closest(".toolbar, .request-inspector, input, textarea, select, button, [contenteditable]:not([contenteditable='false']), [role='separator']").length > 0) {
         return;
@@ -883,6 +885,7 @@ function setupDataTableColumnResizers() {
         return;
     }
     document.querySelectorAll("[data-table], [data-overview-table]").forEach(function (table) {
+        if (table.classList.contains("with-audit")) return;
         var resizer = document.createElement("div");
         resizer.className = "data-table-column-resizer";
         resizer.setAttribute("role", "separator");
@@ -1058,7 +1061,7 @@ function getNested(path) {
     var obj = selectedReq;
 
     for (var i = 0; i < args.length; i++) {
-        if (!obj || !obj.hasOwnProperty(args[i])) {
+        if (!obj || !Object.prototype.hasOwnProperty.call(obj, args[i])) {
             return "";
         }
         obj = obj[args[i]];
@@ -1096,8 +1099,18 @@ function selectReq(index) {
     $("*[data][round]").each(function () {
         $(this).text(round(getNested($(this).attr("data")), $(this).attr("round")));
     });
-    $("*[data-table]").html("");
+    selectedAudit = auditFile?.supported
+        ? window.HarAudit.groupsFor(selectedReq.obj) : {};
+    $(".inspector-section.has-audit-table").removeClass("has-audit-table");
+    $("*[data-table]").html("").removeClass("with-audit");
     $("*[data-table]").each(function () {
+        var fields = selectedAudit[this.dataset.table];
+        if (fields && fields.length) {
+            this.parentElement.classList.add("has-audit-table");
+            this.classList.add("with-audit");
+            window.HarAudit.renderTable(this, fields, { file: auditFile, entry: selectedReq.obj });
+            return;
+        }
         var table = getNested($(this).attr("data-table"));
         if ($(this).attr("data-key-label")) {
             $(this).append($("<div>").addClass("data-row data-table-header").append(
@@ -1115,7 +1128,7 @@ function selectReq(index) {
             }
         }
     });
-    $(".request-path-empty").toggle(selectedReq.requestPath.length == 0);
+    $(".request-path-empty").toggle(!selectedReq.requestPath.length && !selectedAudit.requestPath?.length);
     if (window.HarOverview) {
         window.HarOverview.renderOverview(document.querySelector(".request-overview"), selectedReq.obj, har.log.creator);
     }
@@ -1174,7 +1187,7 @@ function selectReq(index) {
     $(".open-new-tab").off().on("dblclick", function () {
         var source = $(this).attr("data-open-source") || "response";
         var payload = getBodyPayload(source);
-        vscode.postMessage({
+        var message = {
             action: "openNewTab",
             text: payload.text,
             mimeType: payload.mimeType,
@@ -1182,7 +1195,12 @@ function selectReq(index) {
             baseURL: payload.baseURL,
             mode: bodyViewers[source] && bodyViewers[source].getMode(),
             source: source
-        });
+        };
+        if (selectedAudit[source]?.length) {
+            message.auditLog = window.HarAudit.stringify(har.log);
+            message.entryIndex = selectedReq.index;
+        }
+        vscode.postMessage(message);
     });
 
     $(".stack").html("");
@@ -1320,7 +1338,10 @@ function renderBodyViews() {
         var textBlock = source == "request" ? document.querySelector(".request-body-text") : document.querySelector(".response-panel .code-block.shorten");
         var notice = viewer.parentElement.querySelector(".body-viewer-error");
         var openAction = viewer.parentElement.querySelector(".open-new-tab");
-        var hasBody = payload.text.length > 0;
+        if (selectedAudit[source]?.length) {
+            payload.audit = { nodes: selectedAudit[source], scope: { file: auditFile, entry: selectedReq.obj } };
+        }
+        var hasBody = payload.text.length > 0 || !!payload.audit;
         viewer.closest(".page").classList.toggle("fitted-body", hasBody);
         // Clear jQuery's cached display value when returning from an empty body,
         // so the fitted flex layout can fill the panel again.
@@ -1358,8 +1379,9 @@ async function loadHARByURL(harURL) {
 
 function loadHAR(harText) {
     try {
-        har = JSON.parse(harText);
-        if (!har.log || !Array.isArray(har.log.entries)) {
+        var parsed = window.HarAudit?.readCapture(harText);
+        har = parsed ? parsed.capture : JSON.parse(harText);
+        if (!har?.log || !Array.isArray(har.log.entries)) {
             throw new Error("The HAR file does not contain a valid log.entries array.");
         }
     } catch (error) {
@@ -1370,6 +1392,8 @@ function loadHAR(harText) {
     visibleIndicies.length = 0;
     closeInspector();
     $(".request-items").empty();
+    auditFile = parsed?.file;
+    if (auditFile) window.HarAudit.prepareReports(auditFile, vscode);
     populateFilterOptions(har.log.entries);
     for (var i = 0; i < har.log.entries.length; i++) {
         addRequestItem(har.log.entries[i]);
@@ -1420,6 +1444,7 @@ function addRequestItem(reqItem) {
         "method": reqItem.request.method,
         "time": reqItem.time,
         "fullURL": reqItem.request.url,
+        "requestHost": [{ name: "主机", value: domain || "—" }],
         "requestPath": getRequestPathRows(reqItem.request.url),
         "domain": domain,
         "endpoint": endpoint,
@@ -1496,6 +1521,7 @@ function addRequestGUIItem(entity) {
     }
     newItem.find(".request-url").attr("title", entity.fullURL);
     newItem.find(".request-url-text").text(entity.fullURL);
+    if (auditFile?.hasReports) newItem.append(window.HarAudit.reportCell(auditFile, entity.index));
     newItem.appendTo(".request-items");
 }
 

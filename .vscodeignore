@@ -14,7 +14,9 @@
 !media/style.css
 !media/jquery.min.js
 !media/body-viewer.bundle.js
+!media/audit-worker.bundle.js
 !media/content-viewer.css
+!media/audit.css
 !media/body-panel.js
 
 # CodeMirror and its selected languages are bundled above. Only the icon font

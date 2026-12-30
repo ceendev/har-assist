@@ -61,7 +61,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "vscode:prepublish": "npm run build",
-    "check": "npm run build && node --check extension.js && node --check media/script.js && node --check media/content-viewer.js && node --check media/body-panel.js && node test/custom-editor.test.js && node test/har-entry.test.js && node test/filter-behavior.test.js && node --test test/toolbar.test.js test/body-data.test.js test/content-viewer.test.js test/request-list.test.js test/overview-data.test.js test/overview.test.js test/request-path.test.js",
+    "check": "npm run build && node --check extension.js && node --check media/script.js && node --check media/content-viewer.js && node --check media/body-panel.js && node test/custom-editor.test.js && node test/har-entry.test.js && node test/filter-behavior.test.js && node --test test/audit-data.test.js test/audit-view.test.js test/audit-worker.test.js test/toolbar.test.js test/body-data.test.js test/content-viewer.test.js test/request-list.test.js test/overview-data.test.js test/overview.test.js test/request-path.test.js",
     "lint": "eslint .",
     "package": "vsce package --out har-assist.vsix",
     "check:package": "node --test test/package.test.js",
@@ -69,6 +69,7 @@
     "test": "node ./test/runTest.js"
   },
   "devDependencies": {
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@types/glob": "^7.2.0",
     "@types/mocha": "^9.1.1",
     "@types/node": "14.x",
@@ -80,6 +81,7 @@
     "glob": "^8.0.1",
     "jsdom": "^26.1.0",
     "mocha": "^9.2.2",
+    "quickjs-emscripten-core": "0.32.0",
     "typescript": "^4.6.4"
   },
   "dependencies": {
@@ -94,6 +96,7 @@
     "@codemirror/state": "^6.7.4",
     "@codemirror/view": "^6.43.11",
     "@lezer/highlight": "^1.2.3",
-    "@vscode/codicons": "^0.0.32"
+    "@vscode/codicons": "^0.0.32",
+    "lossless-json": "4.3.4"
   }
 }

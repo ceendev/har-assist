@@ -184,17 +184,26 @@ body {
 }
 
 .case-sensitive {
-    height: 34px;
-    min-width: 34px;
-    border: 1px solid var(--vscode-input-border, var(--vscode-editorGroup-border));
+    height: 24px;
+    min-width: 26px;
+    font: inherit;
+    font-size: 13px;
+    padding: 0 3px;
+    border-radius: 4px;
+    border: 1px solid transparent;
     color: var(--vscode-descriptionForeground);
-    background: var(--vscode-input-background, var(--vscode-editor-background));
+    background: transparent;
     cursor: pointer;
 }
 
+.case-sensitive:hover {
+    background: var(--vscode-toolbar-hoverBackground);
+}
+
 .case-sensitive.selected {
-    color: var(--vscode-button-foreground);
-    background: var(--vscode-button-background);
+    color: var(--vscode-inputOption-activeForeground, var(--vscode-editor-foreground));
+    border-color: var(--vscode-inputOption-activeBorder, var(--vscode-focusBorder));
+    background: var(--vscode-inputOption-activeBackground, var(--vscode-list-hoverBackground));
 }
 
 .har-body-viewer,
@@ -273,8 +282,9 @@ body {
 
 .main-layout {
     --request-url-width: max(var(--request-url-user-width), var(--request-url-content-width));
-    --request-grid-columns: var(--request-id-width) var(--request-application-width) var(--request-method-width) minmax(var(--request-url-width), 1fr) var(--request-time-width) var(--request-status-width);
-    --request-grid-min-width: calc(var(--request-id-width) + var(--request-application-width) + var(--request-method-width) + var(--request-url-width) + var(--request-time-width) + var(--request-status-width));
+    --request-report-width: 0px;
+    --request-grid-columns: var(--request-id-width) var(--request-application-width) var(--request-method-width) minmax(var(--request-url-width), 1fr) var(--request-time-width) var(--request-status-width) var(--request-report-width);
+    --request-grid-min-width: calc(var(--request-id-width) + var(--request-application-width) + var(--request-method-width) + var(--request-url-width) + var(--request-time-width) + var(--request-status-width) + var(--request-report-width));
     position: fixed;
     top: var(--toolbar-height);
     left: 0;
@@ -373,13 +383,13 @@ body {
 
 .request-list-header > .request-time-header,
 .request-item > .time {
-    right: var(--request-status-width);
+    right: calc(var(--request-status-width) + var(--request-report-width));
     box-shadow: -1px 0 var(--vscode-editorGroup-border, #ccc);
 }
 
 .request-list-header > .request-status-header,
 .request-item > .status {
-    right: 0;
+    right: var(--request-report-width);
 }
 
 .request-list-header > .request-time-header,
@@ -707,9 +717,10 @@ body {
     background: var(--vscode-focusBorder);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 850px) {
     :root {
         --toolbar-height: 136px;
+        --inspector-width: 58%;
     }
 
     .quick-filters {
@@ -723,7 +734,7 @@ body {
     }
 
     .toolbar-select {
-        flex: 1 1 calc(50% - 8px);
+        flex: 1 1 25%;
         min-width: 0;
     }
 
@@ -734,16 +745,22 @@ body {
 
     .search-field,
     .search-mode {
-        flex: 1 1 calc(50% - 8px);
+        flex: 0 0 92px;
     }
 
     .search-box {
-        flex: 1 1 100%;
+        flex: 1 1 calc(100% - 280px);
     }
 
-    .container.request-inspector {
-        flex-basis: 68%;
-    }
+}
+
+@media (max-width: 575px) {
+    :root { --toolbar-height: 178px; }
+    .toolbar-controls { height: 138px; padding-inline: 8px; }
+    .toolbar-select { flex-basis: calc(50% - 46px); }
+    .toolbar-select span { display: none; }
+    .search-field, .search-mode { flex: 1 1 calc(50% - 6px); }
+    .search-box { flex: 1 1 calc(100% - 72px); min-width: 0; }
 }
 
 .request-item {

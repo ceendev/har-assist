@@ -1,8 +1,13 @@
 import { build } from 'esbuild';
 
-build({
-    entryPoints: ['media/content-viewer.js'],
-    outfile: 'media/body-viewer.bundle.js',
+await build({
+    entryPoints: {
+        'body-viewer.bundle': 'media/content-viewer.js',
+        'audit-worker.bundle': 'media/audit-worker.js'
+    },
+    outdir: 'media',
+    define: { 'import.meta.url': 'self.location.href' },
+    charset: 'utf8',
     bundle: true,
     platform: 'browser',
     format: 'iife',

@@ -1,0 +1,380 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+const { entry, createHost, openDOM } = require('./helpers/body-webview');
+const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/examples/har-audit-1.0.har'), 'utf8')).log;
+const cells = (el, selector) => Array.from(el.querySelectorAll(selector), x => x.textContent.trim());
+
+test('plain HAR: Aa inside the search input area, host before path, no audit controls', async t => {
+    const a = entry(), b = entry();
+    a.request.url = 'https://name:secret@example.test:8443/a/b?x=1';
+    b.request.url = 'http://[2001:db8::1]:8080/';
+    const ui = await openDOM(t, createHost().main, [a, b]);
+    assert.equal(ui.query('.search-box .case-sensitive').textContent, 'Aa');
+    ui.click('.case-sensitive');
+    assert.equal(ui.query('.case-sensitive').getAttribute('aria-pressed'), 'true');
+    assert.equal(ui.query('.toolbar [data-audit-panel]:not([hidden]), .request-report-header'), null);
+    ui.click('.request-items [index="0"]', true);
+    ui.click('.request-panel .tab[name="主机"]');
+    const host = ui.query('.request-panel .page.show');
+    assert.deepEqual(cells(host, '.data-row:not(.data-table-header) .data-value'), ['example.test:8443']);
+    assert.equal(host.querySelector('.audit-table'), null);
+    ui.click('.request-items [index="1"]');
+    assert.deepEqual(cells(host, '.data-row:not(.data-table-header) .data-value'), ['[2001:db8::1]:8080']);
+});
+
+async function showLog(t, log = sample(), host = createHost()) {
+    const ui = await openDOM(t, host.main);
+    ui.window.loadHAR(JSON.stringify({log}));
+    return { ...ui, host };
+}
+
+const labels = ['名称','值','描述','归属','输入','算法','预期值','审计结果','补充信息'];
+test('audited URL, header and parameter trees show nine direct columns and preserve repeated values', async t => {
+    const ui = await showLog(t);
+    ui.click('.request-items [index="0"]', true);
+    for (const tab of ['主机', '路径', '参数', '请求头']) {
+        ui.click('.request-panel .tab[name="' + tab + '"]');
+        const table = ui.query('.request-panel .page.show .audit-table');
+        assert.ok(table, tab);
+        assert.deepEqual(cells(table,'th'), labels);
+        assert.equal(table.querySelector('[title="详情"]'), null);
+    }
+    const header = ui.query('.request-panel .page.show .audit-table');
+    assert.deepEqual(cells(header, 'td:first-child'), ['Host', 'Content-Type', 'X-Label', 'X-Label']);
+    assert.deepEqual(cells(header, 'td:nth-child(8)'), ['—', '通过', '未审计', '通过']);
+    ui.click('.request-panel .tab[name="参数"]');
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'), 'td:nth-child(2)'), ['new', 'new']);
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'), 'td:nth-child(8)'), ['通过', '未通过']);
+    ui.click('.request-panel .tab[name="路径"]');
+    const tree = ui.query('.request-path .audit-table');
+    assert.deepEqual(cells(tree,'td:nth-child(2)'), ['/orders','orders']);
+    ui.click('.request-path button[aria-expanded="true"]');
+    assert.deepEqual(cells(tree,'tr:not([hidden]) td:nth-child(2)'), ['/orders']);
+    ui.click('.request-path button[aria-expanded="false"]');
+    assert.deepEqual(cells(tree,'tr:not([hidden]) td:nth-child(2)'), ['/orders','orders']);
+    const handle = tree.querySelector('th [role="separator"]');
+    handle.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key:'ArrowRight', bubbles:true }));
+    assert.ok(Number(handle.getAttribute('aria-valuenow')) > 0);
+    ui.click('.request-items [index="1"]');
+    assert.equal(ui.query('.request-inspector .audit-table'), null);
+    assert.deepEqual(cells(ui.query('.request-path'), '.data-table-header > div'), ['序号','路径值']);
+    assert.equal(ui.query('.request-path .data-table-column-resizer').getAttribute('role'), 'separator');
+});
+
+test('audited bodies keep modes and nested fields in both Inspector and a detached view', async t => {
+    const log = sample();
+    const first = log.entries[0];
+    first.response._audit = { content: [{name:'ok', value:true, status:'passed'}] };
+    first.response.headers[0]._audit = {status:'passed'};
+    first.request._audit.postData[0].children[0].description = '</script><script>window.unsafe=1</script>';
+    const ui = await showLog(t, log);
+    ui.click('.request-items [index="0"]', true);
+    ui.click('.response-panel .tab[name="响应头"]');
+    assert.deepEqual(cells(ui.query('.response-panel .page.show'),'th'),labels);
+    for (const [source, title] of [['request','请求体'],['response','响应体']]) {
+        const parent = '.' + source + '-panel ';
+        ui.click(parent + '.tab[name="' + title + '"]');
+        const viewer = ui.query(parent + '.har-body-viewer');
+        assert.deepEqual(cells(viewer, '[data-body-mode]'), ['JSON','文本','Hex','审计']);
+        ui.click(parent + '[data-body-mode="audit"]');
+        assert.ok(viewer.querySelector('.body-search').hidden);
+        const names = source === 'request'
+            ? ['order','currency','quantity','amount','unitPrice','quantity','draw','date'] : ['ok'];
+        assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'),names);
+        assert.deepEqual(cells(viewer,'th'), labels);
+        if (source === 'request') {
+            ui.click(parent + '.har-body-viewer [data-depth="1"] .audit-toggle');
+            ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
+            assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order']);
+            ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
+            assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order','currency','quantity','amount','draw','date']);
+        }
+        ui.click(parent + '.open-new-tab', true);
+        await Promise.all(ui.pending);
+        const tab = await openDOM(t, ui.host.panels.at(-1));
+        assert.equal(tab.window.unsafe, undefined);
+        assert.equal(tab.window.bodyViewer.getMode(), 'audit');
+        assert.deepEqual(cells(tab.query('#body-editor'),'td:first-child'), names);
+        tab.click('[data-body-mode="text"]');
+        assert.equal(tab.window.bodyViewer.getText(), source === 'request' ? first.request.postData.text : first.response.content.text);
+    }
+    ui.click('.request-items [index="1"]');
+    assert.equal(ui.query('[data-body-mode="audit"]'),null);
+});
+
+test('a form without raw text still has an audited body and retains original params', async t => {
+    const form = entry();
+    form.request.postData = { mimeType:'application/x-www-form-urlencoded', params:[{name:'tag',value:'new'}] };
+    form.request._audit = { id:'form',name:'Form',postData:[{name:'tag',value:'new',status:'passed'}] };
+    const ui = await showLog(t,{entries:[form]});
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="请求体"]');
+    assert.equal(ui.query('.request-panel .har-body-viewer').hidden, false);
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'[data-body-mode]'),['审计']);
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'td:first-child'),['tag']);
+    ui.click('.request-panel .tab[name="参数"]');
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'.data-value'),['new']);
+});
+
+
+test('row reports are optional, sticky and open only the requested summary without selecting a row', async t => {
+    const ui = await showLog(t);
+    assert.deepEqual(cells(ui.query('.request-list-header'),'[role=columnheader]').slice(-3),['耗时','状态','报告']);
+    const buttons = '.request-items .request-report button';
+    assert.equal(ui.window.document.querySelectorAll(buttons).length,2);
+    assert.equal(ui.window.getComputedStyle(ui.query('.request-items .request-report')).position,'sticky');
+    ui.click(buttons);
+    ui.click(buttons,true);
+    assert.equal(ui.window.selectedIndex,-1);
+    assert.equal(ui.query('.main-layout.has-inspector'),null);
+    const dialog = ui.query('.audit-dialog[open]');
+    assert.ok(dialog);
+    assert.match(dialog.textContent,/Create order/);
+    assert.match(dialog.textContent,/Demo.*1\.0/);
+    assert.deepEqual(cells(dialog,'.audit-stats strong'),['7','2','1','1','1']);
+    assert.equal(dialog.querySelectorAll('.audit-issue').length,5);
+    assert.match(dialog.textContent,/amount/);
+    assert.match(dialog.textContent,/没有独立证据/);
+    ui.click('.audit-dialog .audit-close');
+    assert.equal(ui.query('.audit-dialog[open]'),null);
+    ui.click('.request-items [index="1"] .request-report button');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','0','0','0','0']);
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-issue .audit-verdict'),['未审计']);
+    assert.match(ui.query('.audit-dialog').textContent,/尚未配置重试请求的规则/);
+    ui.window.document.dispatchEvent(new ui.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert.equal(ui.query('.audit-dialog[open]'),null);
+    ui.window.loadHAR(JSON.stringify({log:{entries:[entry()]}}));
+    assert.equal(ui.query('.request-report, .request-report-header'),null);
+});
+
+test('local fields alone can open their report without displaying either file button', async t => {
+    const row = entry();
+    row.request.headers.push({name:'Cookie', value:'a=1', _audit:{children:[{name:'a',value:'1',status:'failed'}]}});
+    row._app = {name:'Test', package:'example.app'};
+    const ui = await showLog(t,{entries:[row]});
+    assert.equal(ui.query('[data-audit-panel]:not([hidden])'),null);
+    ui.click('.request-items .request-report button');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','1','0','0','0']);
+    assert.match(ui.query('.audit-dialog').textContent,/headers\/0\/_audit\/children\/0/);
+});
+
+
+async function openSide(t, ui, kind) {
+    ui.click('[data-audit-panel="' + kind + '"]');
+    await Promise.all(ui.pending);
+    return openDOM(t, ui.host.panels.at(-1));
+}
+
+test('context opens on the left, audit on the right, each side is reused and the original report is retained', async t => {
+    const ui = await showLog(t);
+    const bar = ui.query('.toolbar-controls');
+    assert.equal(bar.firstElementChild.textContent.trim(),'上下文');
+    assert.equal(bar.lastElementChild.textContent.trim(),'审计');
+    const left = await openSide(t, ui, 'context');
+    assert.deepEqual(ui.host.commands,['workbench.action.newGroupLeft']);
+    assert.match(left.query('.audit-context').textContent,/app.*currency.*CNY.*order.*unitPrice.*50/s);
+    assert.equal(left.query('.audit-context details').open,true);
+    ui.click('[data-audit-panel="context"]');
+    await Promise.all(ui.pending);
+    assert.equal(ui.host.panels.length,2);
+    assert.ok(ui.host.panels[1].revealed);
+    const right = await openSide(t,ui,'audit');
+    assert.deepEqual(ui.host.commands,['workbench.action.newGroupLeft','workbench.action.newGroupRight']);
+    assert.deepEqual(cells(right.query('.audit-panel'), '[role=tab]'),['报告','脚本']);
+    const report = right.query('.file-report');
+    assert.match(report.textContent,/订单请求审计/);
+    assert.equal(report.querySelectorAll('.audit-issue').length,6);
+    assert.equal(report.querySelector('.audit-warnings'),null);
+    assert.deepEqual(cells(report,'.audit-stats strong').slice(0,5),['7','2','1','1','1']);
+    assert.deepEqual(JSON.parse(report.querySelector('.audit-original pre').textContent),sample()._audit);
+    right.click('[role=tab]:last-child');
+    assert.equal(report.hidden,true);
+    assert.equal(right.query('.audit-scripts').hidden,false);
+    assert.equal(right.query('.audit-scripts pre').textContent,sample()._script[0].source);
+    ui.host.panels.at(-1).dispose();
+    ui.click('[data-audit-panel="audit"]');
+    await Promise.all(ui.pending);
+    assert.equal(ui.host.panels.length,4);
+    await ui.host.main.webview.handler({action:'openAuditPanel',panel:'anything',auditLog:'{}'});
+    assert.equal(ui.host.panels.length,4);
+});
+
+test('single file features open directly, with no unused sub-tabs, and partial or unknown reports cannot break HAR browsing', async t => {
+    const log = sample();
+    const ui = await showLog(t, { entries:[entry()], _script:log._script });
+    assert.equal(ui.query('[data-audit-panel="context"]').hidden,true);
+    const scripts = await openSide(t,ui,'audit');
+    assert.equal(scripts.query('[role=tab]'),null);
+    assert.ok(scripts.query('.audit-scripts'));
+    ui.host.panels.at(-1).dispose();
+    delete log._script;
+    log._audit.summary.passed = 644;
+    log._audit.failed[0].pointer = '/queryString/77/_audit';
+    ui.window.loadHAR(JSON.stringify({log}));
+    const report = await openSide(t,ui,'audit');
+    assert.equal(report.query('[role=tab]'),null);
+    assert.match(report.query('.audit-warnings').textContent,/644.*7.*77/s);
+    assert.match(report.query('.audit-original').textContent,/644/);
+    ui.host.panels.at(-1).dispose();
+    log._audit.version = '8.1';
+    ui.window.loadHAR(JSON.stringify({log}));
+    assert.equal(ui.query('.request-report-header'),null);
+    ui.click('.request-items [index="0"]',true);
+    assert.equal(ui.query('.audit-table, [data-body-mode="audit"]'),null);
+    ui.click('.request-panel .tab[name="请求体"]');
+    assert.match(ui.query('.request-panel .har-body-viewer').textContent,/amount/);
+    const unsupported = await openSide(t,ui,'audit');
+    assert.match(unsupported.query('.audit-warnings').textContent,/不支持.*8\.1/);
+    assert.ok(unsupported.query('.audit-original'));
+    ui.window.loadHAR(JSON.stringify({log:{entries:[],_context:[]}}));
+    assert.equal(ui.query('[data-audit-panel="context"]').hidden,false);
+    assert.equal(ui.query('[data-audit-panel="audit"]').hidden,true);
+});
+
+
+test('large numeric identifiers stay exact in the field tree, detached body and context, distinct from JSON strings', async t => {
+    const log = sample(), id = '9223372036854775807';
+    log._context[0].value = { id:'LARGE', nested:{decimal:'DECIMAL'}, code:id, literal:'<b>keep</b>' };
+    log.entries[0].request._audit.postData = [undefined,null,'',false,0,'0','LARGE',id,'DECIMAL'].map((value,i) => ({name:'field' + i,value}));
+    const host = createHost(), ui = {...await openDOM(t,host.main),host};
+    ui.window.loadHAR(JSON.stringify({log}).replaceAll('"LARGE"',id).replaceAll('"DECIMAL"','1.123456789012345678901'));
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="请求体"]');
+    ui.click('.request-panel [data-body-mode="audit"]');
+    const values = ['—','null','""','false','0','"0"',id,'"' + id + '"','1.123456789012345678901'];
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'td:nth-child(2)'),values);
+    ui.click('.request-panel .open-new-tab',true);
+    await Promise.all(ui.pending);
+    const body = await openDOM(t,host.panels.at(-1));
+    assert.deepEqual(cells(body.query('#body-editor'),'td:nth-child(2)'),values);
+    const left = await openSide(t,ui,'context');
+    assert.deepEqual(cells(left.query('.audit-context'),'.context-row code').slice(0,4),[id,values.at(-1),values.at(-2),'"<b>keep</b>"']);
+    assert.equal(left.query('.audit-context b'),null);
+});
+
+function richRoot(cell) {
+    const host = cell.querySelector('.audit-fragment');
+    assert.ok(host?.shadowRoot, 'HTML rendered into a local shadow root');
+    return host.shadowRoot;
+}
+function auditedBody(ui) {
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="请求体"]');
+    ui.click('.request-panel [data-body-mode="audit"]');
+    return ui.query('.request-panel .page.show .audit-table');
+}
+test('rich cells interpolate only read-only paths and keep styles, untrusted values and event code isolated', async t => {
+    const log = sample(), req = log.entries[0].request;
+    const markup = '<img src="https://external.invalid/pixel" onerror="window.bad=1">';
+    log._context[0].value.currency = markup;
+    const amount = req._audit.postData[0].children[2];
+    amount.description = '<b style="color:teal">{{field.name}} {{field.value}} {{audit.expected}} {{response.status}}</b>';
+    amount.information = '<style>body { color:red } i{background:url(https://external.invalid/)}</style>' +
+        '<i>{{log.entries[1].request._audit.name}} / {{entry.time}} / {{request.method}}</i>' +
+        '<script>window.bad=1</script><iframe srcdoc="test"></iframe><svg onload="window.bad=2"></svg>' +
+        '<a href="command:invalid">bad</a><input type="file"><button autofocus onclick="window.bad=1">click</button>';
+    req.headers[2]._audit.description = '<em>{{field.name}} / {{field.value}} / {{audit.status}}</em>';
+    const ui = await showLog(t,log);
+    const table = auditedBody(ui), row = table.tBodies[0].rows[3];
+    const currency = richRoot(table.tBodies[0].rows[1].cells[4]);
+    assert.equal(currency.querySelector('b').textContent,markup);
+    assert.equal(currency.querySelector('img'),null);
+    assert.equal(richRoot(row.cells[2]).querySelector('b').textContent,'amount 90 100 200');
+    assert.equal(row.cells[4].textContent,'单价 50，数量 2');
+    const alg = richRoot(row.cells[5]);
+    assert.match(alg.querySelector('style').textContent,/font-weight:\s*bold/);
+    assert.equal(alg.querySelector('output').textContent,'');
+    const information = richRoot(row.cells[8]);
+    assert.equal(information.querySelector('i').textContent,'Retry order / 12 / POST');
+    assert.equal(information.querySelector('script,iframe,img,svg,[href],[onclick],[autofocus],[type=file]'),null);
+    assert.doesNotMatch(information.querySelector('style')?.textContent || '', /url\(|external/);
+    assert.equal(ui.window.bad,undefined);
+    assert.equal(ui.messages.length,0);
+    ui.click('.request-panel .tab[name="请求头"]');
+    const header = ui.query('.request-panel .page.show .audit-table');
+    assert.equal(richRoot(header.tBodies[0].rows[2].cells[2]).querySelector('em').textContent,'X-Label / demo / unaudited');
+});
+
+test('report and request notes share templates, ignore duplicate bindings and leave raw script source inert', async t => {
+    const log = sample();
+    log._audit.description = '<strong>{{log.creator.name}} / {{audit.name}}</strong>';
+    log._script[0].description = '<em>{{context.order.unitPrice}}</em>';
+    log.entries[0].request._audit.description = '<b>{{context.app.currency}} / {{request.method}} / {{audit.name}}</b>';
+    log._context.push({name:'app',value:{currency:'ambiguous'}});
+    log._script[0].source = '() => { globalThis.intrusion = 1 }';
+    const ui = await showLog(t,log);
+    ui.click('.request-items .request-report button');
+    assert.equal(richRoot(ui.query('.audit-dialog .audit-note')).querySelector('b').textContent,'— / POST / Create order');
+    ui.click('.audit-close');
+    const right = await openSide(t,ui,'audit');
+    assert.match(right.query('.audit-warnings').textContent,/重复.*app/);
+    assert.equal(richRoot(right.query('.file-report .audit-note')).querySelector('strong').textContent,'Example HAR writer / 订单请求审计');
+    assert.equal(richRoot(right.query('.audit-scripts .audit-note')).querySelector('em').textContent,'50');
+    assert.equal(right.window.intrusion,undefined);
+});
+
+
+test('broken extensions cannot disable ordinary browsing or execute handlers for malformed nodes', async t => {
+    const log = sample();
+    const req = log.entries[0].request;
+    const bad = {toString:1};
+    req._audit.id = bad;
+    req._audit.name = bad;
+    req._audit.postData[0].children[2].status = bad;
+    req._audit.url.path.children = [null,42];
+    req._audit.url.host = 42;
+    req.headers[2]._audit = false;
+    log._audit.errors.push(null, {requestId:bad,pointer:bad}, {information:'文件级异常'});
+    log._script.push(null, {name:'total',source:'async () => 42'});
+    log._context = {};
+    const ui = await openDOM(t,createHost().main);
+    ui.window.Worker = class UnexpectedWorker {};
+    ui.window.loadHAR(JSON.stringify({log}));
+    assert.match(ui.query('.audit-alert').textContent,/重复.*total/);
+    assert.equal(ui.window.reqs.length,3);
+    const table = auditedBody(ui);
+    assert.equal(richRoot(table.tBodies[0].rows[3].cells[5]).querySelector('button').disabled,true);
+    ui.click('.request-panel .tab[name="主机"]');
+    assert.deepEqual(cells(ui.query('.request-host'),'.data-table-header > div'),['名称','值']);
+    assert.equal(ui.query('.request-host .data-row:not(.data-table-header) .data-value').textContent,'example.test');
+    ui.click('.request-panel .tab[name="原始"]');
+    assert.match(ui.window.rawViewers.request.getText(),/amount/);
+    ui.click('.request-items [index="0"] .request-report button');
+    assert.ok(ui.query('.audit-dialog .audit-warnings'));
+    ui.click('.audit-close');
+    const search = ui.query('.search');
+    search.value = '/health';
+    search.dispatchEvent(new ui.window.Event('input',{bubbles:true}));
+    assert.deepEqual(Array.from(ui.window.visibleIndicies),[2]);
+});
+
+test('invalid field shapes disable only their own interaction, while sibling input still renders', async t => {
+    const log = sample();
+    const fields = log.entries[0].request._audit.postData[0].children;
+    fields[1].algorithm = fields[2].algorithm;
+    fields[1].children = 'bad';
+    const ui = await showLog(t,log);
+    ui.window.Worker = class UnexpectedWorker {};
+    const table = auditedBody(ui);
+    const buttons = [2,3].map(index => richRoot(table.tBodies[0].rows[index].cells[5]).querySelector('button'));
+    assert.ok(buttons[0].disabled);
+    assert.equal(buttons[1].disabled,false);
+    buttons[1].click();
+    assert.equal(ui.window.blobResources.size,0,'a synthetic click cannot start a script');
+});
+
+test('an extension deeper than the lossless parser stack falls back to the original HAR browser', async t => {
+    const ui = await openDOM(t,createHost().main,[entry()]);
+    const deep = '['.repeat(8000) + '0' + ']'.repeat(8000);
+    ui.window.loadHAR('{"log":{"entries":' + JSON.stringify([entry()]) + ',"_context":[{"name":"deep","value":' + deep + '}]}}');
+    assert.equal(ui.query('.load-error'),null);
+    assert.match(ui.query('.audit-alert').textContent,/原始 HAR/);
+    assert.ok(ui.query('[data-audit-panel="context"]').disabled);
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="原始"]');
+    assert.match(ui.window.rawViewers.request.getText(),/example.test|POST \/api/);
+    ui.window.loadHAR('{"log":{"entries":[],"_context":[');
+    assert.match(ui.query('.load-error').textContent,/not valid JSON/);
+});

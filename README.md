@@ -14,7 +14,8 @@ dedicated read-only network workspace instead of raw JSON, including large HAR
 files that exceed VS Code's normal text-document size limit.
 
 Producing audited captures? See the [HAR Audit 1.0 producer specification / 审计扩展协议](#har-audit-10)
-and [sample HAR](docs/examples/har-audit-1.0.har). The audit UI is planned.
+and [sample HAR](docs/examples/har-audit-1.0.har). The development build includes
+the audit viewer and interactive checks.
 
 ## Highlights
 
@@ -26,6 +27,9 @@ and [sample HAR](docs/examples/har-audit-1.0.har). The audit UI is planned.
   to reveal long paths and query strings; hover the bar to reveal its copy
   button, with pointer-local success feedback.
 - Open request and response details in a draggable split inspector.
+- Inspect the request host, path, query parameters and headers. Audited fields
+  expand into a nine-column tree. Captures can also carry context, scripts and
+  independent reports for individual requests and the file.
 - Inspect a Reqable-style overview with basic metadata and collapsible application,
   connection, timing and size groups. Preserve Reqable's microsecond timestamps,
   align resizable key/value columns, and distinguish unknown values from zero.
@@ -63,7 +67,20 @@ scope (for example a URL, header value, or body).
 
 **生产者协议 · Producer specification**　[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-1.0.har) · [实现进度 #1](https://github.com/ceendev/har-assist/issues/1)
 
-生成工具现在就可以按这份约定写入审计数据。Har Assist 0.1.30 可以浏览基础请求，审计界面和交互功能尚未发布。以下示例使用合成数据。
+以下示例使用合成数据。可按本文末尾的 [Development](#development) 步骤构建和安装包含审计功能的 VSIX。Marketplace 已发布的 0.1.30 仅支持基础浏览。
+
+### 在 Har Assist 中复核
+
+1. 打开[示例文件](docs/examples/har-audit-1.0.har)。点域名前的「上下文」，左侧会展开 `app` 和 `order`。点搜索框右侧的「审计」，右侧可切换「报告」和「脚本」。文件只带其中一项时会直接显示该项。再次点击已打开的入口会回到原标签页。
+2. 点第一行「报告」列的「5 项」查看本次请求的统计和待办。第二行是同一 URL 的另一次请求，有 1 项待办。第三行没有审计数据，报告列留空。没有任何请求审计时，整列隐藏。
+3. 双击第一行，在请求面板选择「主机」「路径」「参数」或「请求头」。有审计的表直接显示**名称、值、描述、归属、输入、算法、预期值、审计结果、补充信息**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线或 Inspector 边界可调整宽度，横向滚动时保留名称列。
+4. 选择「请求体 → 审计」，找到 `order → amount`，点击「单价 × 数量」。按钮旁会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击正文上方的「双击在新标签页打开」可在独立标签页查看同一模式。JSON、文本、Hex 等模式仍查看原始正文。
+
+![VS Code 中展开的九列审计树，样例订单金额为 90，点击复核得到 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
+
+上下文和审计入口分别由 `log._context` 与 `log._audit` 或 `log._script` 控制。普通 HAR 和 Reqable 文件无需转换。常规主机表只显示主机地址，普通路径表仍按「序号」「路径值」逐段展示。响应头和响应体可复用树表展示，1.0 生产者只需写请求侧审计。响应字段不参与报告统计。
+
+出现提示时，可以展开「审计数据提示」和「原始报告」检查文件。统计不一致时会并列展示生产者统计和按字段树复核的结果。未知版本只展示原始报告，失效引用不会按 URL 猜配。找不到独立结论的字段用 `—` 表示。
 
 ### 写入位置
 
@@ -237,6 +254,15 @@ interface ReportAudit {
 ```
 
 **安全边界**　审计片段只在用户主动交互时执行代码。渲染环境须隔离样式和脚本，禁止访问宿主文件、网络、VS Code API 或修改原始数据。无法隔离时仅展示安全的静态内容。分享前检查整个文件，包括输入快照、原始报文和脚本，避免携带凭据或个人信息。
+
+### 本插件的片段运行环境
+
+以下说明 Har Assist 的实现范围。其他生产者可直接用上面的示例验证兼容性。
+
+- 支持常见文本标签、列表、表格、`details`、按钮、输入框、下拉框及 `output`。局部 `<style>` 和内联样式支持简单选择器、颜色、字体、边框、间距和对齐。片段内的脚本标签、自动加载事件、外部资源、导航和文件选择控件会被过滤。模板只做属性和数组下标读取，插值结果按文本处理。
+- 用户实际点击或编辑控件时，`onclick`、`oninput`、`onchange` 的代码在独立的 QuickJS 环境中运行。支持普通函数、Promise 与 `await`。可用 `this`、`event.target`、`nextElementSibling`、`previousElementSibling`、`document.getElementById` 和简单的 `document.querySelector`（标签、`#id`、`.class`）读写当前片段。可写回 `textContent`、`innerText`、表单值 `value` 和勾选状态 `checked`。
+- 每次交互独立运行。只提供上述局部控件接口和只读数据，不提供浏览器或 Node.js 环境。外部请求、宿主文件、VS Code API、跨请求跳转均不可用。运行时间和内存受限，异常会在片段内提示。原始正文的「确认预览」是单独的功能。
+- 表格与上下文保留大整数和高精度小数。脚本里超出 JavaScript 安全范围的整数字面量使用 `BigInt`，无法无损表示的小数字面量使用原始数字文本。数字字符串仍是字符串。
 
 ## Development
 

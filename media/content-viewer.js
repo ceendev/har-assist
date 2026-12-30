@@ -14,6 +14,7 @@ const { css } = require('@codemirror/lang-css');
 const { describe, describeHTTP, prettyJSON, hexRow } = require('./body-data');
 const { mountHex } = require('./hex-view');
 window.HarOverview = require('./overview');
+window.HarAudit = { ...require('./audit-data'), ...require('./audit-table'), ...require('./audit-panels') };
 
 let hostApi;
 let copySequence = 0;
@@ -83,10 +84,13 @@ function mount(container, text, mimeType, options = {}) {
     const tools = node('div', 'body-viewer-tools'); tools.setAttribute('role', 'toolbar'); tools.setAttribute('aria-label', '内容显示方式');
     const content = node('div', 'body-viewer-content'); container.append(tools, content);
     const modes = [];
-    if (body.textual && body.language !== 'text') modes.push(['code', body.language.toUpperCase()]);
-    if (body.textual) modes.push(['text', '文本']);
-    modes.push(['hex', 'Hex']);
-    if (body.preview) modes.push(['preview', '预览']);
+    if (text || !options.audit) {
+        if (body.textual && body.language !== 'text') modes.push(['code', body.language.toUpperCase()]);
+        if (body.textual) modes.push(['text', '文本']);
+        modes.push(['hex', 'Hex']);
+        if (body.preview) modes.push(['preview', '预览']);
+    }
+    if (options.audit) modes.push(['audit', '审计']);
     const buttons = new Map();
     let mode, editor = null, hex = null, cleanupPreview = () => {}, destroyed = false, formatted;
     const api = {
@@ -172,9 +176,13 @@ function mount(container, text, mimeType, options = {}) {
     function setMode(next) {
         if (destroyed || !buttons.has(next)) return;
         disposeContent(); mode = next; container.dataset.mode = mode;
-        searchButton.hidden = mode === 'preview';
+        searchButton.hidden = mode === 'preview' || mode === 'audit';
         searchButton.setAttribute('aria-expanded', 'false');
         for (const [key, button] of buttons) { button.classList.toggle('selected', key === mode); button.setAttribute('aria-pressed', String(key === mode)); }
+        if (mode === 'audit') {
+            window.HarAudit.renderTable(content, options.audit.nodes, options.audit.scope);
+            return;
+        }
         if (mode === 'hex') {
             hex = mountHex(content, body, copyText, open => searchButton.setAttribute('aria-expanded', String(open)));
             return;
@@ -202,7 +210,7 @@ function mount(container, text, mimeType, options = {}) {
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (editor) editor.requestMeasure(); }) : null;
     if (observer) observer.observe(content);
     const initial = body.textual ? (body.language === 'text' ? 'text' : 'code') : body.preview ? 'preview' : 'hex';
-    try { setMode(buttons.has(options.mode) ? options.mode : initial); }
+    try { setMode(buttons.has(options.mode) ? options.mode : buttons.has(initial) ? initial : modes[0][0]); }
     catch (error) { api.destroy(); throw error; }
     return api;
 }

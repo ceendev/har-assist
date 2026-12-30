@@ -1,5 +1,6 @@
 <div class="toolbar">
     <div class="toolbar-controls">
+        <button type="button" data-audit-panel="context" title="在左侧打开上下文" hidden>上下文</button>
         <label class="toolbar-select">
             <span>域名</span>
             <select class="domain-filter" aria-label="域名过滤">
@@ -50,9 +51,10 @@
         <div class="search-box">
             <div class="codicon codicon-search"></div>
             <input class="search" placeholder="搜索内容" aria-label="搜索内容" />
+            <button class="case-sensitive" type="button" aria-label="区分大小写" title="区分大小写" aria-pressed="false">Aa</button>
             <button class="clear-search" type="button" aria-label="清除搜索">×</button>
         </div>
-        <button class="case-sensitive" type="button" aria-label="区分大小写" aria-pressed="false">Aa</button>
+        <button type="button" data-audit-panel="audit" title="在右侧打开审计" hidden>审计</button>
     </div>
     <div class="quick-filters" role="toolbar" aria-label="快捷过滤">
         <div class="quick-filter-group">
@@ -142,6 +144,11 @@
                             <div class="har-raw-viewer body-viewer" data-raw-source="request" hidden></div>
                             <div class="body-viewer-error" role="status" hidden>内容查看器未能加载，以下显示原始文本。</div>
                             <pre class="code-block raw-code" hidden></pre>
+                        </div>
+                    </div>
+                    <div class="page request-host" name="主机">
+                        <div class="inspector-section">
+                            <div data-table="requestHost" data-key-label="名称" data-value-label="值"></div>
                         </div>
                     </div>
                     <div class="page request-path" name="路径">
