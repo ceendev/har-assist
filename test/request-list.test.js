@@ -2,6 +2,34 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { entry, createHost, openDOM } = require('./helpers/body-webview');
 
+test('Inspector shows the original list ID for identical URLs and copies only the URL', async t => {
+    const host = createHost();
+    const first = entry();
+    first.request.url = 'https://example.test/other';
+    const repeated = entry();
+    repeated._id = 99;
+    const ui = await openDOM(t, host.main, [first, repeated, repeated]);
+    const search = ui.query('.search');
+    search.value = '/api';
+    search.dispatchEvent(new ui.window.Event('input', { bubbles: true }));
+    ui.click('.request-items [index="1"] .request-id', true);
+    const badge = ui.query('.inspector-bar .inspector-id-badge');
+    assert.ok(badge);
+    assert.equal(badge.textContent, '#2');
+    assert.equal(ui.query('.request-item.selected .request-id').textContent, '2');
+    ui.window.document.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    assert.equal(badge.textContent, '#3');
+    assert.equal(ui.query('.request-item.selected .request-id').textContent, '3');
+    assert.equal(ui.query('.inspector-panel-url').textContent, repeated.request.url);
+    ui.click('.inspector-copy');
+    await Promise.all(ui.pending);
+    assert.deepEqual(host.copiedTexts, [repeated.request.url]);
+    ui.click('.request-items [index="1"] .request-id');
+    assert.equal(badge.textContent, '#2');
+    ui.click('.inspector-close');
+    assert.equal(badge.textContent, '');
+});
+
 test('request URLs retain complete text and size the shared grid from visible rows', async t => {
     const long = entry(), short = entry();
     long.request.url = 'https://example.test/long?text=' + '中😀<&>'.repeat(40) + '&end=complete';
@@ -62,6 +90,37 @@ test('column resizing expands scrollable columns and keeps pinned widths synchro
     assert.equal(ui.window.document.body.classList.contains('resizing-columns'), false);
     ui.window.dispatchEvent(new ui.window.MouseEvent('pointermove', { clientX: 500 }));
     assert.equal(layout.style.getPropertyValue('--request-application-width'), '190px');
+});
+
+test('dragging or using the splitter leaves only the current ID column and any vertical scrollbar', async t => {
+    const ui = await openDOM(t, createHost().main, [entry()]);
+    ui.click('.request-items .request-id', true);
+    const layout = ui.query('.main-layout');
+    const pane = ui.query('.request-list-pane');
+    const inspector = ui.query('.request-inspector');
+    const splitter = ui.query('.inspector-splitter');
+    const id = ui.query('.request-list-header > :first-child');
+    // jsdom has no layout. Provide the same geometry as a 1200px WebView.
+    layout.getBoundingClientRect = () => ({ width: 1200 });
+    splitter.getBoundingClientRect = () => ({ width: 6 });
+    inspector.getBoundingClientRect = () => ({ width: 500 });
+    id.getBoundingClientRect = () => ({ width: 56 });
+    splitter.dispatchEvent(new ui.window.MouseEvent('pointerdown', { clientX: 697 }));
+    ui.window.dispatchEvent(new ui.window.MouseEvent('pointermove', { clientX: 0 }));
+    assert.equal(splitter.getAttribute('aria-valuenow'), '1138');
+    ui.window.dispatchEvent(new ui.window.Event('pointercancel'));
+    assert.equal(layout.classList.contains('resizing'), false);
+    // A wider ID and a non-overlay scrollbar both take space away from the Inspector.
+    id.getBoundingClientRect = () => ({ width: 82 });
+    Object.defineProperty(pane, 'offsetWidth', { value: 104 });
+    Object.defineProperty(pane, 'clientWidth', { value: 92 });
+    inspector.getBoundingClientRect = () => ({ width: 1090 });
+    const key = value => splitter.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key: value, bubbles: true }));
+    key('ArrowLeft');
+    assert.equal(splitter.getAttribute('aria-valuenow'), '1100');
+    inspector.getBoundingClientRect = () => ({ width: 1100 });
+    key('ArrowRight');
+    assert.equal(splitter.getAttribute('aria-valuenow'), '1080');
 });
 
 test('vertical request navigation preserves horizontal URL scrolling and accounts for the sticky header', async t => {

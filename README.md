@@ -14,22 +14,24 @@ dedicated read-only network workspace instead of raw JSON, including large HAR
 files that exceed VS Code's normal text-document size limit.
 
 Producing audited captures? See the [HAR Audit 1.0 producer specification / 审计扩展协议](#har-audit-10)
-and [sample HAR](docs/examples/har-audit-1.0.har). Har Assist 0.1.31 adds
-the audit viewer and interactive checks.
+and [sample HAR](docs/examples/har-audit-1.0.har) to try the audit viewer
+and interactive checks.
 
 ## Highlights
 
 - Open `.har` files directly with a first-class VS Code custom editor.
 - Filter by domain, application, protocol, method, content type, status, or text.
-- Horizontally scroll complete request URLs in a resizable request table, with
-  duration and status pinned to the right and the header fixed vertically.
-- Keep the selected request URL in the top Inspector bar and drag horizontally
-  to reveal long paths and query strings; hover the bar to reveal its copy
-  button, with pointer-local success feedback.
+- Drag the Inspector divider until only the ID column remains. The badge beside
+  the URL shows the same request number, even after filtering. Drag back to see
+  the other columns and scroll horizontally to read complete URLs.
+- Drag the Inspector URL horizontally to reveal long paths and query strings.
+  Hover over the bar to copy the URL without its ID badge.
 - Open request and response details in a draggable split inspector.
 - Inspect the request host, path, query parameters and headers. Audited fields
-  expand into a nine-column tree. Captures can also carry context, scripts and
-  independent reports for individual requests and the file.
+  expand into a nine-column tree with values and expected values side by side.
+  Hover over descriptions, inputs, algorithms and additional information to read
+  full notes and interact with rendered HTML.
+- View context, scripts and independent reports for individual requests and the file.
 - Inspect a Reqable-style overview with basic metadata and collapsible application,
   connection, timing and size groups. Preserve Reqable's microsecond timestamps,
   align resizable key/value columns, and distinguish unknown values from zero.
@@ -73,8 +75,10 @@ scope (for example a URL, header value, or body).
 
 1. 打开[示例文件](docs/examples/har-audit-1.0.har)。点域名前的「上下文」，左侧会展开 `app` 和 `order`。点搜索框右侧的「审计」，右侧可切换「报告」和「脚本」。文件只带其中一项时会直接显示该项。再次点击已打开的入口会回到原标签页。
 2. 点第一行「报告」列的「5 项」查看本次请求的统计和待办。第二行是同一 URL 的另一次请求，有 1 项待办。第三行没有审计数据，报告列留空。没有任何请求审计时，整列隐藏。
-3. 双击第一行，在请求面板选择「主机」「路径」「参数」或「请求头」。有审计的表直接显示**名称、值、描述、归属、输入、算法、预期值、审计结果、补充信息**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线或 Inspector 边界可调整宽度，横向滚动时保留名称列。
-4. 选择「请求体 → 审计」，找到 `order → amount`，点击「单价 × 数量」。按钮旁会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击正文上方的「双击在新标签页打开」可在独立标签页查看同一模式。JSON、文本、Hex 等模式仍查看原始正文。
+3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。编号取自 `log.entries` 的原始顺序，从 1 开始，在当前文件内唯一，筛选后保持不变。报告引用仍使用生产者写入的 `RequestAudit.id`。
+4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
+5. 选择「请求体 → 审计」，找到 `order → amount`。悬停在「描述」「输入」「算法」或「补充信息」上可查看全文或渲染后的 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
+6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击正文上方的「双击在新标签页打开」可在独立标签页查看同一模式。JSON、文本、Hex 等模式仍查看原始正文。
 
 ![VS Code 中展开的九列审计树，样例订单金额为 90，点击复核得到 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
 

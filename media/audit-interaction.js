@@ -2,6 +2,8 @@
 const { isLosslessNumber, isInteger } = require('lossless-json');
 const workerURL = document.currentScript?.src && new URL('audit-worker.bundle.js',document.currentScript.src);
 let workerCode;
+const actions = new WeakMap();
+const previews = new WeakMap();
 
 function encodeNumber(key,value) {
     // Escape the prefix in real strings. QuickJS can use BigInt for large
@@ -51,7 +53,7 @@ function applyChanges(elements,before,after) {
     if (after.length !== elements.length) return;
     elements.forEach((el,i) => {
         const value = after[i];
-        if (!value || typeof value !== 'object') return;
+        if (!el || !value || typeof value !== 'object') return;
         // No HTML, selectors, styles, URLs or actions from the VM. Changes are
         // applied only to the concrete elements captured in this shadow root.
         if (typeof value.textContent === 'string' && value.textContent !== before[i].textContent)
@@ -62,6 +64,34 @@ function applyChanges(elements,before,after) {
             el.checked = value.checked;
     });
 }
+
+// The inline fragment owns the state, including any in-flight worker. A hover
+// can invoke its existing handlers, but cannot acquire new ones from markup.
+function connectPreview(shadow, preview, signal) {
+    const copies = new Map();
+    const originals = Array.from(shadow.querySelectorAll('*'));
+    function sync(source) {
+        const dest = copies.get(source);
+        if (!dest || !source.matches('input,select,textarea')) return;
+        dest.value = source.value;
+        if (source.tagName === 'INPUT') dest.checked = source.checked;
+    }
+    preview.querySelectorAll('*').forEach((copy, i) => {
+        const original = originals[i];
+        copies.set(original, copy);
+        copies.set(copy, original);
+        sync(original);
+        for (const [event, run] of actions.get(original) || []) copy.addEventListener(event, run, { signal });
+    });
+    for (const root of [shadow, preview]) {
+        for (const event of ['input','change','click']) {
+            root.addEventListener(event, e => sync(e.target), {capture:true, signal});
+        }
+    }
+    previews.set(shadow, {preview, copies});
+    signal.addEventListener('abort', () => previews.delete(shadow), {once:true});
+}
+
 function bindInteraction(shadow, target, event, handler, scope, data) {
     const {file, entry} = scope;
     const invalid = !file.supported || !file.inputsValid || file.invalid.has(scope.audit);
@@ -70,11 +100,14 @@ function bindInteraction(shadow, target, event, handler, scope, data) {
         target.title = invalid ? '审计数据有误，仅显示静态内容' : '无法启动隔离环境，仅显示静态内容';
         return;
     }
-    target.addEventListener(event, async e => {
+    async function run(e) {
         if (!e.isTrusted || !shadow.host.isConnected || shadow.host.hasAttribute('aria-busy')) return;
         e.stopPropagation();
-        shadow.host.setAttribute('aria-busy','true');
-        shadow.host.querySelector('.audit-script-error')?.remove();
+        for (const root of [shadow, previews.get(shadow)?.preview]) {
+            if (!root) continue;
+            root.host.setAttribute('aria-busy','true');
+            root.host.querySelector('.audit-script-error')?.remove();
+        }
         const elements = Array.from(shadow.querySelectorAll('*:not(style)'));
         const before = snapshot(elements);
         try {
@@ -84,15 +117,27 @@ function bindInteraction(shadow, target, event, handler, scope, data) {
                 field:data.field, audit:data.audit, target:elements.indexOf(target),
                 elements:before, event, handler
             });
-            if (shadow.host.isConnected) applyChanges(elements,before,after);
+            if (!shadow.host.isConnected) return;
+            applyChanges(elements,before,after);
+            const mirror = previews.get(shadow);
+            if (mirror) applyChanges(elements.map(el => mirror.copies.get(el)),before,after);
         } catch (error) {
             const note = document.createElement('div');
             note.className = 'audit-script-error';
             note.setAttribute('role','status');
             note.textContent = '复核未完成 · ' + error.message;
-            shadow.host.append(note);
-            if (!shadow.querySelector('slot')) shadow.append(document.createElement('slot'));
-        } finally { shadow.host.removeAttribute('aria-busy'); }
-    });
+            for (const root of [shadow, previews.get(shadow)?.preview]) {
+                if (!root) continue;
+                root.host.append(note.cloneNode(true));
+                if (!root.querySelector('slot')) root.append(document.createElement('slot'));
+            }
+        } finally {
+            shadow.host.removeAttribute('aria-busy');
+            previews.get(shadow)?.preview.host.removeAttribute('aria-busy');
+        }
+    }
+    target.addEventListener(event, run);
+    if (!actions.has(target)) actions.set(target, []);
+    actions.get(target).push([event, run]);
 }
-module.exports = { bindInteraction };
+module.exports = { bindInteraction, connectPreview };

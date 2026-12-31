@@ -30,7 +30,7 @@ async function showLog(t, log = sample(), host = createHost()) {
     return { ...ui, host };
 }
 
-const labels = ['名称','值','描述','归属','输入','算法','预期值','审计结果','补充信息'];
+const labels = ['名称','值','预期值','归属','描述','输入','算法','补充信息','审计结果'];
 test('audited URL, header and parameter trees show nine direct columns and preserve repeated values', async t => {
     const ui = await showLog(t);
     ui.click('.request-items [index="0"]', true);
@@ -43,10 +43,10 @@ test('audited URL, header and parameter trees show nine direct columns and prese
     }
     const header = ui.query('.request-panel .page.show .audit-table');
     assert.deepEqual(cells(header, 'td:first-child'), ['Host', 'Content-Type', 'X-Label', 'X-Label']);
-    assert.deepEqual(cells(header, 'td:nth-child(8)'), ['—', '通过', '未审计', '通过']);
+    assert.deepEqual(cells(header, 'td:nth-child(9)'), ['—', '通过', '未审计', '通过']);
     ui.click('.request-panel .tab[name="参数"]');
     assert.deepEqual(cells(ui.query('.request-panel .page.show'), 'td:nth-child(2)'), ['new', 'new']);
-    assert.deepEqual(cells(ui.query('.request-panel .page.show'), 'td:nth-child(8)'), ['通过', '未通过']);
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'), 'td:nth-child(9)'), ['通过', '未通过']);
     ui.click('.request-panel .tab[name="路径"]');
     const tree = ui.query('.request-path .audit-table');
     assert.deepEqual(cells(tree,'td:nth-child(2)'), ['/orders','orders']);
@@ -96,6 +96,7 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
         const tab = await openDOM(t, ui.host.panels.at(-1));
         assert.equal(tab.window.unsafe, undefined);
         assert.equal(tab.window.bodyViewer.getMode(), 'audit');
+        assert.deepEqual(cells(tab.query('#body-editor'),'th'), labels);
         assert.deepEqual(cells(tab.query('#body-editor'),'td:first-child'), names);
         tab.click('[data-body-mode="text"]');
         assert.equal(tab.window.bodyViewer.getText(), source === 'request' ? first.request.postData.text : first.response.content.text);
@@ -265,6 +266,90 @@ function auditedBody(ui) {
     ui.click('.request-panel [data-body-mode="audit"]');
     return ui.query('.request-panel .page.show .audit-table');
 }
+
+test('the four audit notes have a hoverable preview of rendered content, including in detached bodies', async t => {
+    const log = sample();
+    const amount = log.entries[0].request._audit.postData[0].children[2];
+    amount.description = '<style>strong{color:teal}</style><strong>{{field.name}}</strong>' +
+        '<img src="https://external.invalid"><script>window.bad = 1</script>';
+    amount.information = '核对金额\n'.repeat(70) + '最后一行 {{field.value}}';
+    const ui = await showLog(t,log);
+    const row = auditedBody(ui).tBodies[0].rows[3];
+    const hover = (view, el) => el.dispatchEvent(new view.window.MouseEvent('mouseover', { bubbles:true }));
+    const leave = (view, el) => el.dispatchEvent(new view.window.MouseEvent('mouseout', { bubbles:true }));
+    const wait = () => new Promise(resolve => setTimeout(resolve, 350));
+    const preview = () => ui.query('.audit-hover');
+    hover(ui,row.cells[2]);
+    await wait();
+    assert.equal(preview(),null);
+    hover(ui,row.cells[4]);
+    await wait();
+    const popup = preview();
+    assert.ok(popup);
+    const root = richRoot(popup);
+    assert.equal(root.querySelector('strong').textContent,'amount');
+    assert.match(root.querySelector('style').textContent,/color:teal/);
+    assert.equal(root.querySelector('script,img'),null);
+    assert.equal(ui.window.bad,undefined);
+    leave(ui,row.cells[4]);
+    hover(ui,popup);
+    await wait();
+    assert.equal(preview(),popup);
+    leave(ui,popup);
+    await wait();
+    assert.equal(preview(),null);
+    hover(ui,row.cells[5]);
+    await wait();
+    assert.match(preview().textContent,/单价 50，数量 2/);
+    ui.window.document.dispatchEvent(new ui.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert.equal(preview(),null);
+    hover(ui,row.cells[6]);
+    await wait();
+    assert.equal(richRoot(preview()).querySelector('button').textContent,'单价 × 数量');
+    assert.equal(ui.window.blobResources.size,0);
+    leave(ui,row.cells[6]);
+    hover(ui,row.cells[7]);
+    await wait();
+    assert.match(preview().textContent,/最后一行 90/);
+    row.closest('.audit-viewport').dispatchEvent(new ui.window.Event('scroll'));
+    assert.equal(preview(),null);
+    ui.click('.request-panel .open-new-tab',true);
+    await Promise.all(ui.pending);
+    const body = await openDOM(t,ui.host.panels.at(-1));
+    const otherRow = body.query('.audit-table').tBodies[0].rows[3];
+    hover(body,otherRow.cells[4]);
+    await wait();
+    assert.equal(richRoot(body.query('.audit-hover')).querySelector('strong').textContent,'amount');
+    body.click('[data-body-mode="text"]');
+    assert.equal(body.query('.audit-hover'),null);
+});
+
+test('HTML controls retain their current state between the inline cell and its preview', async t => {
+    const log = sample();
+    const amount = log.entries[0].request._audit.postData[0].children[2];
+    amount.inputs = '<input value="50"><select><option>USD</option><option>CNY</option></select><input type="checkbox">';
+    const ui = await showLog(t,log);
+    const cell = auditedBody(ui).tBodies[0].rows[3].cells[5];
+    const original = richRoot(cell);
+    original.querySelector('select').selectedIndex = 1;
+    cell.dispatchEvent(new ui.window.MouseEvent('mouseover',{bubbles:true}));
+    await new Promise(resolve => setTimeout(resolve,350));
+    const mirror = richRoot(ui.query('.audit-hover'));
+    assert.equal(mirror.querySelector('select').value,'CNY');
+    const input = mirror.querySelector('input');
+    input.value = '60';
+    input.dispatchEvent(new ui.window.Event('input',{bubbles:true}));
+    assert.equal(original.querySelector('input').value,'60');
+    original.querySelector('input[type=checkbox]').click();
+    assert.ok(mirror.querySelector('input[type=checkbox]').checked);
+    ui.click('.request-items [index="1"]');
+    assert.equal(ui.query('.audit-hover'),null);
+    input.value = '90';
+    input.dispatchEvent(new ui.window.Event('input',{bubbles:true}));
+    assert.equal(original.querySelector('input').value,'60');
+    assert.equal(ui.window.blobResources.size,0);
+});
+
 test('rich cells interpolate only read-only paths and keep styles, untrusted values and event code isolated', async t => {
     const log = sample(), req = log.entries[0].request;
     const markup = '<img src="https://external.invalid/pixel" onerror="window.bad=1">';
@@ -278,15 +363,17 @@ test('rich cells interpolate only read-only paths and keep styles, untrusted val
     req.headers[2]._audit.description = '<em>{{field.name}} / {{field.value}} / {{audit.status}}</em>';
     const ui = await showLog(t,log);
     const table = auditedBody(ui), row = table.tBodies[0].rows[3];
-    const currency = richRoot(table.tBodies[0].rows[1].cells[4]);
+    assert.deepEqual(cells(row, 'td').slice(0,4), ['amount','90','100','复合字段']);
+    assert.equal(row.cells[8].textContent, '未通过');
+    const currency = richRoot(table.tBodies[0].rows[1].cells[5]);
     assert.equal(currency.querySelector('b').textContent,markup);
     assert.equal(currency.querySelector('img'),null);
-    assert.equal(richRoot(row.cells[2]).querySelector('b').textContent,'amount 90 100 200');
-    assert.equal(row.cells[4].textContent,'单价 50，数量 2');
-    const alg = richRoot(row.cells[5]);
+    assert.equal(richRoot(row.cells[4]).querySelector('b').textContent,'amount 90 100 200');
+    assert.equal(row.cells[5].textContent,'单价 50，数量 2');
+    const alg = richRoot(row.cells[6]);
     assert.match(alg.querySelector('style').textContent,/font-weight:\s*bold/);
     assert.equal(alg.querySelector('output').textContent,'');
-    const information = richRoot(row.cells[8]);
+    const information = richRoot(row.cells[7]);
     assert.equal(information.querySelector('i').textContent,'Retry order / 12 / POST');
     assert.equal(information.querySelector('script,iframe,img,svg,[href],[onclick],[autofocus],[type=file]'),null);
     assert.doesNotMatch(information.querySelector('style')?.textContent || '', /url\(|external/);
@@ -294,7 +381,7 @@ test('rich cells interpolate only read-only paths and keep styles, untrusted val
     assert.equal(ui.messages.length,0);
     ui.click('.request-panel .tab[name="请求头"]');
     const header = ui.query('.request-panel .page.show .audit-table');
-    assert.equal(richRoot(header.tBodies[0].rows[2].cells[2]).querySelector('em').textContent,'X-Label / demo / unaudited');
+    assert.equal(richRoot(header.tBodies[0].rows[2].cells[4]).querySelector('em').textContent,'X-Label / demo / unaudited');
 });
 
 test('report and request notes share templates, ignore duplicate bindings and leave raw script source inert', async t => {
@@ -335,7 +422,7 @@ test('broken extensions cannot disable ordinary browsing or execute handlers for
     assert.match(ui.query('.audit-alert').textContent,/重复.*total/);
     assert.equal(ui.window.reqs.length,3);
     const table = auditedBody(ui);
-    assert.equal(richRoot(table.tBodies[0].rows[3].cells[5]).querySelector('button').disabled,true);
+    assert.equal(richRoot(table.tBodies[0].rows[3].cells[6]).querySelector('button').disabled,true);
     ui.click('.request-panel .tab[name="主机"]');
     assert.deepEqual(cells(ui.query('.request-host'),'.data-table-header > div'),['名称','值']);
     assert.equal(ui.query('.request-host .data-row:not(.data-table-header) .data-value').textContent,'example.test');
@@ -358,7 +445,7 @@ test('invalid field shapes disable only their own interaction, while sibling inp
     const ui = await showLog(t,log);
     ui.window.Worker = class UnexpectedWorker {};
     const table = auditedBody(ui);
-    const buttons = [2,3].map(index => richRoot(table.tBodies[0].rows[index].cells[5]).querySelector('button'));
+    const buttons = [2,3].map(index => richRoot(table.tBodies[0].rows[index].cells[6]).querySelector('button'));
     assert.ok(buttons[0].disabled);
     assert.equal(buttons[1].disabled,false);
     buttons[1].click();

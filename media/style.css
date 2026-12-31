@@ -2,7 +2,8 @@
     --toolbar-height: 96px;
     --inspector-width: 42%;
     --splitter-width: 6px;
-    --request-id-width: 56px;
+    --request-id-default-width: 56px;
+    --request-id-width: var(--request-id-default-width);
     --request-application-width: 150px;
     --request-method-width: 78px;
     --request-url-user-width: 160px;
@@ -283,8 +284,9 @@ body {
 .main-layout {
     --request-url-width: max(var(--request-url-user-width), var(--request-url-content-width));
     --request-report-width: 0px;
-    --request-grid-columns: var(--request-id-width) var(--request-application-width) var(--request-method-width) minmax(var(--request-url-width), 1fr) var(--request-time-width) var(--request-status-width) var(--request-report-width);
-    --request-grid-min-width: calc(var(--request-id-width) + var(--request-application-width) + var(--request-method-width) + var(--request-url-width) + var(--request-time-width) + var(--request-status-width) + var(--request-report-width));
+    --request-id-track: var(--request-id-width);
+    --request-grid-columns: var(--request-id-track) var(--request-application-width) var(--request-method-width) minmax(var(--request-url-width), 1fr) var(--request-time-width) var(--request-status-width) var(--request-report-width);
+    --request-grid-min-width: calc(var(--request-id-track) + var(--request-application-width) + var(--request-method-width) + var(--request-url-width) + var(--request-time-width) + var(--request-status-width) + var(--request-report-width));
     position: fixed;
     top: var(--toolbar-height);
     left: 0;
@@ -295,8 +297,15 @@ body {
     overflow: hidden;
 }
 
+.main-layout.has-inspector {
+    /* A custom ID width may exceed the entire WebView after a VS Code split. */
+    --panel-space: calc(100vw - var(--splitter-width) - var(--request-list-gutter, 0px));
+    --request-id-track: min(var(--request-id-width), max(var(--request-id-default-width), var(--panel-space) - 240px));
+}
+
 .request-list-pane {
     position: relative;
+    container-type: inline-size;
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
@@ -304,6 +313,20 @@ body {
     flex-direction: column;
     overflow-x: auto;
     overflow-y: auto;
+}
+
+.has-inspector .request-list-pane.id-only {
+    overflow-x: hidden;
+}
+
+.has-inspector .id-only .request-list-header > :first-child {
+    justify-content: center;
+}
+
+.has-inspector .id-only .request-list-header > :not(:first-child),
+.has-inspector .id-only .request-item > :not(.request-id) {
+    visibility: hidden;
+    position: relative;
 }
 
 .request-list-pane::-webkit-scrollbar {
@@ -372,6 +395,26 @@ body {
     border-right: 0;
 }
 
+/* Keep the ID visible even when the user has scrolled to the end of a URL. */
+.has-inspector .request-list-header > :first-child,
+.has-inspector .request-item > .request-id {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background-color: var(--vscode-editor-background, #fff);
+}
+
+.has-inspector .request-list-header > :first-child {
+    background-image: inherit;
+}
+
+.has-inspector .request-item > .request-id {
+    align-self: stretch;
+    display: grid;
+    align-items: center;
+    background-image: linear-gradient(var(--request-row-highlight), var(--request-row-highlight));
+}
+
 .request-list-header > .request-time-header,
 .request-list-header > .request-status-header,
 .request-item > .time,
@@ -395,6 +438,18 @@ body {
 .request-list-header > .request-time-header,
 .request-list-header > .request-status-header {
     background-image: inherit;
+}
+
+@container (max-width: 240px) {
+    .has-inspector .request-list-header > .request-time-header,
+    .has-inspector .request-list-header > .request-status-header,
+    .has-inspector .request-item > .time,
+    .has-inspector .request-item > .status {
+        position: relative;
+        right: auto;
+        box-shadow: none;
+        z-index: auto;
+    }
 }
 
 .container.request-items {
@@ -429,8 +484,9 @@ body {
     position: relative;
     display: none;
     flex: 0 0 var(--inspector-width);
-    min-width: 240px;
-    max-width: calc(100% - 240px - var(--splitter-width));
+    --inspector-limit: calc(var(--panel-space) - var(--request-id-track));
+    min-width: min(280px, max(240px, 58vw), var(--inspector-limit));
+    max-width: var(--inspector-limit);
     min-height: 0;
     padding: 0;
     overflow: hidden;
@@ -505,6 +561,7 @@ body {
     gap: 6px;
 }
 
+.inspector-id-badge,
 .inspector-method-badge,
 .inspector-protocol-badge,
 .inspector-status-badge {
@@ -518,6 +575,14 @@ body {
     font-weight: 600;
     line-height: 20px;
     white-space: nowrap;
+}
+
+.inspector-id-badge {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    color: var(--vscode-badge-foreground, #fff);
+    background: var(--vscode-badge-background, #656565);
+    user-select: none;
 }
 
 .inspector-method-badge {

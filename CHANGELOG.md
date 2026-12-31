@@ -2,6 +2,16 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.32
+
+- Drag the Inspector divider to leave just the request ID column. Match the
+  selected row to the ID badge beside the URL, even after filtering.
+- Compare captured and expected values side by side. The audit verdict now
+  appears in the last column.
+- Hover over descriptions, inputs, algorithms and additional information to
+  read long notes or use rendered HTML controls. The popup and the table share
+  the same check results in the Inspector and in standalone body tabs.
+
 ## 0.1.31
 
 - Read optional HAR Audit 1.0 context, scripts, request reports and file reports.

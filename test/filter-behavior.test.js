@@ -86,7 +86,9 @@ assert.strictEqual(context.matchesFilterGroups({ protocol: 'https', content: 'xm
 }), false);
 assert.strictEqual(context.clampInspectorWidth(100, 1200), 280);
 assert.strictEqual(context.clampInspectorWidth(700, 1200), 700);
-assert.strictEqual(context.clampInspectorWidth(1100, 1200), 920);
+assert.strictEqual(context.clampInspectorWidth(1100, 1200), 1100);
+assert.strictEqual(context.clampInspectorWidth(1200, 1138), 1138);
+assert.strictEqual(context.clampInspectorWidth(280, 258), 258);
 assert.deepStrictEqual(Array.from(context.resizeAdjacentColumns([100, 200, 300], 0, 40, [60, 80, 100])), [140, 160, 300]);
 assert.deepStrictEqual(Array.from(context.resizeAdjacentColumns([100, 200, 300], 0, 180, [60, 80, 100])), [220, 80, 300]);
 assert.deepStrictEqual(Array.from(context.resizeAdjacentColumns([100, 200, 300], 1, -180, [60, 80, 100])), [100, 80, 420]);

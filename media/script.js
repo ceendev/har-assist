@@ -221,8 +221,8 @@ function matchesFilterGroups(filterValues, activeFilters) {
     return true;
 }
 
-function clampInspectorWidth(width, layoutWidth) {
-    return Math.max(280, Math.min(Number(width) || 0, Math.max(280, Number(layoutWidth) - 280)));
+function clampInspectorWidth(width, availableWidth, minimumWidth = 280) {
+    return Math.max(0, Math.min(Math.max(minimumWidth, Number(width) || 0), availableWidth));
 }
 
 function resizeAdjacentColumns(widths, columnIndex, delta, minimumWidths) {
@@ -465,7 +465,7 @@ function runSearch() {
 function handleRequestNavigation(event) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector(".audit-dialog[open]") ||
         (event.key != "ArrowUp" && event.key != "ArrowDown") || visibleIndicies.length == 0 ||
-        $(event.target).closest(".toolbar, .request-inspector, input, textarea, select, button, [contenteditable]:not([contenteditable='false']), [role='separator']").length > 0) {
+        $(event.target).closest(".toolbar, .request-inspector, .audit-hover, input, textarea, select, button, [contenteditable]:not([contenteditable='false']), [role='separator']").length > 0) {
         return;
     }
     event.preventDefault();
@@ -502,6 +502,7 @@ function closeInspector() {
     $(".main-layout").removeClass("has-inspector resizing");
     $(".request-inspector").removeClass("ready");
     $(".request-item.selected").removeClass("selected");
+    $(".inspector-id-badge").text("");
     var urlScroller = document.querySelector(".inspector-panel-url");
     if (urlScroller) {
         urlScroller.textContent = "";
@@ -690,50 +691,73 @@ function setupInspectorResizer() {
         return;
     }
     splitter.dataset.bound = "true";
+    var layout = document.querySelector(".main-layout");
+    var inspector = document.querySelector(".request-inspector");
+    var pane = document.querySelector(".request-list-pane");
+    var idHeader = pane.querySelector(".request-list-header > :first-child");
 
-    function updateWidth(layout, width) {
-        var clampedWidth = clampInspectorWidth(width, layout.getBoundingClientRect().width);
-        layout.style.setProperty("--inspector-width", clampedWidth + "px");
-        splitter.setAttribute("aria-valuenow", Math.round(clampedWidth));
+    function updateWidth(width) {
+        // A filtered list can gain or lose a scrollbar even without a window resize.
+        var gutter = pane.offsetWidth - pane.clientWidth;
+        var available = layout.getBoundingClientRect().width - splitter.getBoundingClientRect().width
+            - idHeader.getBoundingClientRect().width - gutter;
+        var minimum = parseFloat(getComputedStyle(inspector).minWidth) || 280;
+        var current = width === undefined ? inspector.getBoundingClientRect().width
+            : clampInspectorWidth(width, available, minimum);
+        layout.style.setProperty("--request-list-gutter", gutter + "px");
+        if (width !== undefined) {
+            // At the stop, keep tracking the ID column as the editor or column changes size.
+            layout.style.setProperty("--inspector-width", current === available ? "100%" : current + "px");
+        }
+        pane.classList.toggle("id-only", current >= available - 0.5);
+        splitter.setAttribute("aria-valuemin", Math.round(minimum));
+        splitter.setAttribute("aria-valuemax", Math.round(available));
+        splitter.setAttribute("aria-valuenow", Math.round(current));
+    }
+    if (typeof ResizeObserver === "function") {
+        var observer = new ResizeObserver(function () {
+            if (layout.classList.contains("has-inspector")) updateWidth();
+        });
+        observer.observe(pane);
+        observer.observe(inspector);
+        observer.observe(idHeader);
     }
 
     splitter.addEventListener("pointerdown", function (event) {
-        var layout = document.querySelector(".main-layout");
-        var inspector = document.querySelector(".request-inspector");
-        if (!layout || !inspector) {
+        if (event.button !== 0) {
             return;
         }
         event.preventDefault();
         var startX = event.clientX;
         var startWidth = inspector.getBoundingClientRect().width;
+        if (splitter.setPointerCapture) splitter.setPointerCapture(event.pointerId);
         layout.classList.add("resizing");
 
         function handleMove(moveEvent) {
-            updateWidth(layout, startWidth + startX - moveEvent.clientX);
+            updateWidth(startWidth + startX - moveEvent.clientX);
         }
 
         function handleUp() {
             layout.classList.remove("resizing");
             window.removeEventListener("pointermove", handleMove);
             window.removeEventListener("pointerup", handleUp);
+            window.removeEventListener("pointercancel", handleUp);
+            window.removeEventListener("blur", handleUp);
         }
 
         window.addEventListener("pointermove", handleMove);
         window.addEventListener("pointerup", handleUp);
+        window.addEventListener("pointercancel", handleUp);
+        window.addEventListener("blur", handleUp);
     });
 
     splitter.addEventListener("keydown", function (event) {
         if (event.key != "ArrowLeft" && event.key != "ArrowRight") {
             return;
         }
-        var layout = document.querySelector(".main-layout");
-        var inspector = document.querySelector(".request-inspector");
-        if (!layout || !inspector) {
-            return;
-        }
         event.preventDefault();
         var direction = event.key == "ArrowLeft" ? 20 : -20;
-        updateWidth(layout, inspector.getBoundingClientRect().width + direction);
+        updateWidth(inspector.getBoundingClientRect().width + direction);
     });
 
     var horizontalSplitter = document.querySelector(".inspector-horizontal-splitter");
@@ -1083,6 +1107,7 @@ function selectReq(index) {
     $(".request-inspector").addClass("ready");
     $(".request-item.selected").removeClass("selected");
     $(".request-item[index='" + index + "']").addClass("selected");
+    $(".inspector-id-badge").text("#" + getDisplayRequestId(selectedReq));
     $(".inspector-method-badge").attr("type", selectedReq.method);
     $(".response-panel").attr("data-status-group", selectedReq.statusGroup);
     resetInspectorCopyButton();

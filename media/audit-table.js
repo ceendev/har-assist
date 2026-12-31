@@ -1,6 +1,6 @@
 /* eslint-env browser */
 const { display, displayValue, label, childFields } = require('./audit-data');
-const { renderFragment } = require('./audit-fragment');
+const { renderNoteCell } = require('./audit-hover');
 
 function element(tag, className, text) {
     const el = document.createElement(tag);
@@ -9,8 +9,8 @@ function element(tag, className, text) {
     return el;
 }
 const columns = [
-    ['名称', 155], ['值', 120], ['描述', 130], ['归属', 102], ['输入', 158],
-    ['算法', 150], ['预期值', 118], ['审计结果', 98], ['补充信息', 165]
+    ['名称', 155], ['值', 120], ['预期值', 118], ['归属', 102], ['描述', 130],
+    ['输入', 158], ['算法', 150], ['补充信息', 165], ['审计结果', 98]
 ];
 function resizeColumn(cell, col, name, size, updateWidth) {
     const grip = element('span', 'audit-resizer');
@@ -101,16 +101,15 @@ function renderTable(container, nodes, scope) {
         } else name.classList.add('audit-leaf');
         name.append(element('span', '', display(node.name)));
         row.insertCell().textContent = displayValue(node.value);
-        const context = { ...scope, node, audit:node.audit };
-        renderFragment(row.insertCell(), a.description, context);
-        row.insertCell().textContent = display(a.ownership);
-        renderFragment(row.insertCell(), a.inputs, context);
-        renderFragment(row.insertCell(), a.algorithm, context);
         row.insertCell().textContent = displayValue(a.expected);
+        row.insertCell().textContent = display(a.ownership);
+        const context = { ...scope, node, audit:node.audit };
+        for (const text of [a.description, a.inputs, a.algorithm, a.information]) {
+            renderNoteCell(row.insertCell(), text, context);
+        }
         const result = element('span', 'audit-verdict', label(a.status));
         result.dataset.status = typeof a.status === 'string' ? a.status : '';
         row.insertCell().append(result);
-        renderFragment(row.insertCell(), a.information, context);
     }
     viewport.append(table);
     container.replaceChildren(viewport);
