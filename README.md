@@ -14,7 +14,7 @@ dedicated read-only network workspace instead of raw JSON, including large HAR
 files that exceed VS Code's normal text-document size limit.
 
 Producing audited captures? See the [HAR Audit 1.0 producer specification / 审计扩展协议](#har-audit-10)
-and [sample HAR](docs/examples/har-audit-1.0.har). The development build includes
+and [sample HAR](docs/examples/har-audit-1.0.har). Har Assist 0.1.31 adds
 the audit viewer and interactive checks.
 
 ## Highlights
@@ -65,9 +65,9 @@ scope (for example a URL, header value, or body).
 
 ## HAR Audit 1.0
 
-**生产者协议 · Producer specification**　[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-1.0.har) · [实现进度 #1](https://github.com/ceendev/har-assist/issues/1)
+**生产者协议 · Producer specification**　[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-1.0.har) · [实现记录](https://github.com/ceendev/har-assist/issues/1)
 
-以下示例使用合成数据。可按本文末尾的 [Development](#development) 步骤构建和安装包含审计功能的 VSIX。Marketplace 已发布的 0.1.30 仅支持基础浏览。
+从 0.1.31 起，Har Assist 支持 HAR Audit 1.0。可从 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=yeceen.har-assist) 安装或更新，也可从 [GitHub Releases](https://github.com/ceendev/har-assist/releases) 下载 VSIX。以下示例使用合成数据。
 
 ### 在 Har Assist 中复核
 

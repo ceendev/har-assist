@@ -2,7 +2,7 @@
 
 All notable changes to Har Assist are documented here.
 
-## Unreleased
+## 0.1.31
 
 - Read optional HAR Audit 1.0 context, scripts, request reports and file reports.
   Validate field counts and references while keeping the original report available.
