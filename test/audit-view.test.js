@@ -59,7 +59,9 @@ test('platform filter needs just one named request, drops orphan versions and re
     assert.equal(reset.textContent.trim(), '全部平台');
     assert.equal(reset.getAttribute('aria-pressed'), 'true');
     assert.deepEqual(cells(filter, '.platform-name'), ['Demo']);
-    assert.match(filter.textContent, /未指定版本/);
+    assert.doesNotMatch(filter.textContent, /未指定版本|匹配任意版本/);
+    assert.equal(filter.querySelector('.platform-expand, .platform-versions'), null);
+    assert.deepEqual(cells(filter, '.platform-count'), ['1']);
     ui.click('.platform-choice');
     assert.equal(reset.getAttribute('aria-pressed'), 'false');
     assert.deepEqual(Array.from(ui.window.visibleIndicies), [0]);
@@ -74,7 +76,7 @@ test('platform filter needs just one named request, drops orphan versions and re
     assert.deepEqual(Array.from(ui.window.visibleIndicies), [0,1]);
 });
 
-test('multi-select keeps versions scoped to each platform, counts empty versions once and intersects other filters', async t => {
+test('multi-select lists only named versions and still includes versionless requests within their platform', async t => {
     const entries = [
         platformEntry('a', 'A', '1.0'), platformEntry('b', 'A', '2.0'), platformEntry('c', 'A', '10.0'),
         platformEntry('d', 'A'), platformEntry('e', 'A', ''), platformEntry('f', 'A', '1.0'),
@@ -92,9 +94,10 @@ test('multi-select keeps versions scoped to each platform, counts empty versions
     ui.click('.request-items [index="10"]', true);
     ui.click('.platform-toggle');
     assert.deepEqual(cells(ui.query('.platform-menu'), '.platform-name'), ['A','B']);
-    assert.deepEqual(cells(group('A'), '.platform-count'), ['6','2','1','1','2']);
+    assert.deepEqual(cells(group('A'), '.platform-count'), ['6','2','1','1']);
     assert.deepEqual(cells(group('A'), '.platform-version-name'), ['1.0','2.0','10.0']);
-    assert.equal(group('A').querySelectorAll('.platform-unspecified').length, 1);
+    assert.deepEqual(cells(group('B'), '.platform-count'), ['3','1','1']);
+    assert.doesNotMatch(ui.query('.platform-menu').textContent, /未指定版本|匹配任意版本/);
     version('A', '1.0').click();
     assert.deepEqual(visible(), [0,3,4,5]);
     assert.equal(ui.window.selectedIndex, -1);
@@ -326,12 +329,64 @@ async function openSide(t, ui, kind) {
     return openDOM(t, ui.host.panels.at(-1));
 }
 
+test('toolbar labels appear inside the WebView, stay within its edges and dismiss without changing search state', async t => {
+    const ui = await showLog(t);
+    const win = ui.window;
+    const hint = ui.query('.toolbar [role="tooltip"]');
+    assert.ok(hint?.hidden);
+    const enter = button => button.dispatchEvent(new win.MouseEvent('pointerenter'));
+    const leave = button => button.dispatchEvent(new win.MouseEvent('pointerleave'));
+    const settle = () => new Promise(resolve => win.setTimeout(resolve,350));
+    Object.defineProperty(hint, 'offsetWidth', { value:84 });
+    const cases = [
+        ['[data-audit-panel="context"]','上下文',0],
+        ['[data-audit-panel="audit"]','审计',win.innerWidth-32],
+        ['.case-sensitive','区分大小写',520],
+        ['.clear-search','清除搜索',552]
+    ];
+    for (const [selector,text,left] of cases) {
+        const button = ui.query(selector);
+        assert.equal(button.hasAttribute('title'),false);
+        button.getBoundingClientRect = () => ({left,width:32,top:8,bottom:40});
+        enter(button);
+        assert.equal(hint.hidden,true);
+        await settle();
+        assert.equal(hint.hidden,false);
+        assert.equal(hint.textContent,text);
+        const x = parseFloat(hint.style.left);
+        assert.ok(x >= 0 && x + hint.offsetWidth <= win.innerWidth);
+        assert.ok(parseFloat(hint.style.top) >= 40);
+        leave(button);
+        assert.equal(hint.hidden,true);
+    }
+    const aa = ui.query('.case-sensitive');
+    enter(aa);
+    leave(aa);
+    await settle();
+    assert.equal(hint.hidden,true);
+    aa.focus();
+    assert.equal(hint.textContent,'区分大小写');
+    assert.equal(hint.hidden,false);
+    aa.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert.equal(hint.hidden,true);
+    assert.equal(aa.getAttribute('aria-pressed'),'false');
+    enter(aa);
+    await settle();
+    ui.click('.case-sensitive');
+    assert.equal(hint.hidden,true);
+    assert.equal(aa.getAttribute('aria-pressed'),'true');
+    enter(ui.query('[data-audit-panel="context"]'));
+    await settle();
+    ui.window.loadHAR(JSON.stringify({log:{entries:[entry()]}}));
+    assert.equal(hint.hidden,true);
+    assert.equal(win.document.querySelectorAll('.toolbar [role="tooltip"]').length,1);
+});
+
 test('context opens on the left, audit on the right, each side is reused and the original report is retained', async t => {
     const ui = await showLog(t);
     const bar = ui.query('.toolbar-controls');
     for (const [button,name,icon] of [[bar.firstElementChild,'上下文','symbol-variable'],[bar.lastElementChild,'审计','checklist']]) {
         assert.equal(button.textContent.trim(),'');
-        assert.equal(button.title,name);
         assert.equal(button.getAttribute('aria-label'),name);
         assert.ok(button.querySelector('.codicon-' + icon + '[aria-hidden="true"]'));
     }

@@ -99,6 +99,23 @@ body {
     box-sizing: border-box;
 }
 
+.toolbar-tooltip {
+    position: fixed;
+    z-index: 2;
+    pointer-events: none;
+    box-sizing: border-box;
+    max-width: calc(100vw - 12px);
+    width: max-content;
+    padding: 3px 8px;
+    border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-editorGroup-border, #8886));
+    border-radius: 4px;
+    background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background, #fff));
+    color: var(--vscode-editorHoverWidget-foreground, var(--vscode-editor-foreground, #333));
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0002);
+    font-size: 12px;
+    line-height: 18px;
+}
+
 .toolbar-select {
     display: flex;
     align-items: center;
@@ -178,7 +195,7 @@ body {
     white-space: normal;
     overflow-wrap: anywhere;
 }
-.platform-heading, .platform-row, .platform-menu label, .platform-unspecified {
+.platform-heading, .platform-row, .platform-menu label {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -217,6 +234,7 @@ body {
     padding-top: 3px;
 }
 .platform-row { gap: 2px; }
+.platform-row > label:only-child { margin-left: 26px; }
 .platform-menu .platform-expand { width: 24px; height: 26px; flex: none; font-size: 15px; }
 .platform-expand[aria-expanded="false"] { transform: rotate(-90deg); }
 .platform-menu label {
@@ -231,9 +249,7 @@ body {
 }
 .platform-menu input { margin: 0; accent-color: var(--vscode-focusBorder); cursor: pointer; }
 .platform-versions { padding-left: 47px; }
-.platform-unspecified { padding: 6px 8px 6px 2px; }
-.platform-count, .platform-unspecified { color: var(--vscode-descriptionForeground); }
-.platform-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.platform-count { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
 
 .search-box {
     display: flex;

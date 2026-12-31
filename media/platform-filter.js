@@ -10,7 +10,7 @@ function collectPlatforms(requests) {
         if (!platforms.has(platform)) platforms.set(platform, { count: 0, versions: new Map() });
         const group = platforms.get(platform);
         group.count++;
-        group.versions.set(platformVersion, (group.versions.get(platformVersion) || 0) + 1);
+        if (platformVersion) group.versions.set(platformVersion, (group.versions.get(platformVersion) || 0) + 1);
     }
     return platforms;
 }
@@ -93,7 +93,6 @@ function setupPlatformFilter(requests, onChange) {
         const group = element('div', 'platform-group');
         group.dataset.platform = name;
         const header = element('div', 'platform-row');
-        const versionsList = element('div', 'platform-versions');
         const checks = [];
         const all = choice(header, 'platform-choice', name, count);
         function apply() {
@@ -110,17 +109,16 @@ function setupPlatformFilter(requests, onChange) {
             for (const input of checks) input.checked = all.checked;
             apply();
         };
+        group.append(header);
+        options.append(group);
+        if (!versions.size) continue;
+
+        const versionsList = element('div', 'platform-versions');
         for (const [version, size] of Array.from(versions).sort(byName)) {
-            if (!version) continue;
             const input = choice(versionsList, 'platform-version', version, size);
             input.setAttribute('aria-label', name + ' · ' + version);
             input.onchange = apply;
             checks.push(input);
-        }
-        if (versions.has('')) {
-            const note = element('div', 'platform-unspecified', '未指定版本，匹配任意版本');
-            note.append(element('span', 'platform-count', versions.get('')));
-            versionsList.append(note);
         }
         const expand = element('button', 'platform-expand codicon codicon-chevron-down');
         expand.type = 'button';
@@ -131,8 +129,7 @@ function setupPlatformFilter(requests, onChange) {
             expand.setAttribute('aria-expanded', String(!versionsList.hidden));
         };
         header.prepend(expand);
-        group.append(header, versionsList);
-        options.append(group);
+        group.append(versionsList);
     }
     root.querySelector('.platform-stats').textContent = platforms.size + ' 个平台 · ' + total + ' 条请求';
     updateSummary();

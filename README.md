@@ -78,9 +78,10 @@ and interactive checks.
 
 Filters within a quick-filter group use OR; different groups, domain, application,
 and search filters use AND. **All** clears only the quick filters, while the search
-clear button clears only the search text. Search is case-insensitive and covers
-the complete captured request/response headers and bodies, not just the body
-preview. **Starts with** and **Equals** match individual values in the selected
+clear button clears only the search text. Search ignores case by default. Toggle
+**Aa** to match case. Hover over a toolbar icon or focus it with Tab to see its
+label. Search covers the complete captured request/response headers and bodies.
+**Starts with** and **Equals** match individual values in the selected
 scope (for example a URL, header value, or body).
 
 ### Inspector 选项卡和备注
@@ -139,7 +140,7 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 
 只要有一条请求的 `request._audit.platform` 是非空字符串，应用下拉框后就会出现平台筛选。三个下拉框的首项分别为「全部域名」「全部应用」「全部平台」。选择「全部平台」会清除平台和版本限制，保留其他筛选条件。
 
-平台菜单按整个文件统计各平台和版本的请求数。勾选平台可查看它的所有版本，也可在多个平台下分别勾选多个版本。各勾选项取并集，再与域名、应用程序、快捷过滤和搜索条件取交集。
+平台菜单按整个文件统计请求数，只列出文件中有名称的版本。没有版本号的平台可直接勾选。勾选平台可查看它的所有版本，也可在多个平台下分别勾选多个版本。各勾选项取并集，再与域名、应用程序、快捷过滤和搜索条件取交集。
 
 - `platform` 和 `platformVersion` 使用字符串，比较时去除两端空白。平台为空时，版本也按空处理。这类记录不计入平台统计，清除平台筛选后可见。
 - 平台有效时，缺失或留空的 `platformVersion` 合并为 `""`，在该平台内匹配任意版本。例如选中 `Demo / 1.0`，会命中[示例文件](docs/examples/har-audit-1.0.har)中的第 1 条（`1.0`）和第 2 条（未指定版本）。其他平台即使也有 `1.0`，也需要单独勾选。

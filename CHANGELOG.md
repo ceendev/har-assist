@@ -2,6 +2,14 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.38
+
+- Show visible tooltips for **上下文**, **审计**, **区分大小写** and **清除搜索**
+  on hover or keyboard focus, including in narrow editor groups.
+- Show only named versions in the platform menu. Platforms without version
+  numbers have no empty expansion control. Requests without a version still
+  match every selected version of their own platform.
+
 ## 0.1.37
 
 - Switch between the visual audit report and the original JSON in the upper
