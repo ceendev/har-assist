@@ -3,9 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const script = fs.readFileSync(path.resolve(__dirname, '..', 'media/script.js'), 'utf8');
-const markup = fs.readFileSync(path.resolve(__dirname, '..', 'media/analyzer.html'), 'utf8');
-const styles = fs.readFileSync(path.resolve(__dirname, '..', 'media/style.css'), 'utf8');
+const script = fs.readFileSync(path.resolve(__dirname, '..', 'dist/webview/analyzer.js'), 'utf8');
+const markup = fs.readFileSync(path.resolve(__dirname, '..', 'dist/webview/analyzer.html'), 'utf8');
+const styles = fs.readFileSync(path.resolve(__dirname, '..', 'dist/webview/analyzer.css'), 'utf8');
 
 function createJQueryStub() {
 	const chain = {

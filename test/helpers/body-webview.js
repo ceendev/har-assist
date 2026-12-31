@@ -6,7 +6,8 @@ const { JSDOM, ResourceLoader, VirtualConsole } = require('jsdom');
 // Package checks run this same suite against the extracted VSIX, never falling
 // back to source-tree resources that a user would not have after installation.
 const root = process.env.HAR_ASSIST_TEST_ROOT || path.resolve(__dirname, '../..');
-const requireExtension = createRequire(path.join(root, 'extension.js'));
+const mainPath = path.resolve(root, JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).main);
+const requireExtension = createRequire(mainPath);
 
 function entry(requestText = '{"request":{"value":1}}', responseText = '{"response":{"value":2}}', mimeType = 'application/json') {
 	return {
@@ -41,12 +42,12 @@ function createHost() {
 		workspace: { openTextDocument() { throw new Error('Bodies must open in a content WebView'); } }
 	};
 	const module = { exports: {} };
-	vm.runInNewContext(fs.readFileSync(path.join(root, 'extension.js'), 'utf8'), {
+	vm.runInNewContext(fs.readFileSync(mainPath, 'utf8'), {
 		module, require: id => id === 'vscode' ? vscode : requireExtension(id)
 	});
 	const main = newPanel();
 	module.exports.renderHarEditor(main, module.exports.createHarDocument(uri(path.join(root, 'fixture.har'))), {
-		extensionUri: uri(root), subscriptions: [], markup: fs.readFileSync(path.join(root, 'media/analyzer.html'), 'utf8')
+		extensionUri: uri(root), subscriptions: [], markup: fs.readFileSync(path.join(root, 'dist/webview/analyzer.html'), 'utf8')
 	});
 	return { main, panels, copiedTexts, commands };
 }

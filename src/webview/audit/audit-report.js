@@ -1,6 +1,6 @@
 /* eslint-env browser */
 const { record, own, display, displayValue, statusText, countKey, label, stringify } = require('./audit-data');
-const { element } = require('./audit-table');
+const { element } = require('../dom');
 const { icon, button, appendRich, warnings, verdict, stats, sourceView } = require('./audit-ui');
 const { jsonLanguage } = require('@codemirror/lang-json');
 

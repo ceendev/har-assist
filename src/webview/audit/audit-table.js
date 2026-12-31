@@ -1,13 +1,8 @@
 /* eslint-env browser */
 const { display, displayValue, label, childFields } = require('./audit-data');
 const { renderNoteCell } = require('./audit-hover');
+const { element } = require('../dom');
 
-function element(tag, className, text) {
-    const el = document.createElement(tag);
-    if (className) el.className = className;
-    if (text !== undefined) el.textContent = text;
-    return el;
-}
 const columns = [
     ['名称', 155], ['值', 120], ['预期值', 118], ['归属', 102], ['描述', 130],
     ['输入', 158], ['算法', 150], ['补充信息', 165], ['审计结果', 98]
@@ -115,4 +110,4 @@ function renderTable(container, nodes, scope) {
     viewport.append(table);
     container.replaceChildren(viewport);
 }
-module.exports = { renderTable, element };
+module.exports = { renderTable };

@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { element } = require('./audit-table');
+const { element } = require('../dom');
 
 // Counts describe the entire file. Other filters only affect the request list.
 function collectPlatforms(requests) {

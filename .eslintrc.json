@@ -13,13 +13,7 @@
 		},
 		"sourceType": "module"
 	},
-	"overrides": [
-		{
-			"files": ["media/*.bundle.js"],
-			"env": { "browser": true, "es2022": true },
-			"parserOptions": { "ecmaVersion": 2022 }
-		}
-	],
+	"ignorePatterns": ["dist/", "resources/vendor/", ".vscode-test/"],
 	"rules": {
 		"no-const-assign": "warn",
 		"no-this-before-super": "warn",

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { describe, describeHTTP, prettyJSON, hexRow } = require('../media/body-data');
+const { describe, describeHTTP, prettyJSON, hexRow } = require('../src/webview/viewer/body-data');
 
 test('Raw byte composition contains the entire prefix and appends Base64 bytes without text re-encoding', () => {
     const prefix = 'POST /api?a=1 HTTP/1.1\nX-Value: 中\nX-Value: secret\n\n';

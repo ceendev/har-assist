@@ -1,9 +1,8 @@
 /* eslint-env browser */
 const { record, display, displayValue, stringify, own } = require('./audit-data');
-const { element } = require('./audit-table');
+const { element } = require('../dom');
 const { icon, button, appendRich, warnings, verdict, stats, original, sourceView } = require('./audit-ui');
 const { fileReport } = require('./audit-report');
-const { setupPlatformFilter } = require('./platform-filter');
 const { javascriptLanguage } = require('@codemirror/lang-javascript');
 
 function showIssues(parent, issues, file) {
@@ -271,4 +270,4 @@ function renderPanel(parent, file, kind) {
     }
     bar.append(report.tools);
 }
-module.exports = { prepareReports, reportCell, renderPanel, setupPlatformFilter };
+module.exports = { prepareReports, reportCell, renderPanel };

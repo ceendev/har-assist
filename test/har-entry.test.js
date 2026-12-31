@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const script = fs.readFileSync(path.resolve(__dirname, '..', 'media/script.js'), 'utf8');
+const script = fs.readFileSync(path.resolve(__dirname, '..', 'dist/webview/analyzer.js'), 'utf8');
 
 function createJQueryStub() {
 	const chain = {
@@ -84,3 +84,6 @@ const invalidJson = '{"incomplete":';
 
 assert.strictEqual(quietContext.formatJSON(invalidJson), invalidJson);
 assert.deepStrictEqual(consoleCalls, [], 'invalid JSON response bodies should not be copied to the console');
+
+assert.strictEqual(quietContext.formatXML('<root><child/></root>'), '<root>\n\t<child/>\n</root>\n');
+assert.ok(!('xmlString' in quietContext) && !('xmlArr' in quietContext), 'XML formatting must keep its state local');

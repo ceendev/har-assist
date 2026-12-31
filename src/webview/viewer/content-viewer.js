@@ -1,5 +1,5 @@
 /* eslint-env browser */
-// Shared, read-only viewer. esbuild produces the single shipped browser bundle.
+// Read-only viewer shared by the Inspector and standalone tabs.
 const { EditorState } = require('@codemirror/state');
 const { EditorView, lineNumbers, keymap, highlightActiveLineGutter } = require('@codemirror/view');
 const { foldGutter, foldKeymap, foldAll, unfoldAll, syntaxHighlighting, HighlightStyle } = require('@codemirror/language');
@@ -13,8 +13,6 @@ const { javascript } = require('@codemirror/lang-javascript');
 const { css } = require('@codemirror/lang-css');
 const { describe, describeHTTP, prettyJSON, hexRow } = require('./body-data');
 const { mountHex } = require('./hex-view');
-window.HarOverview = require('./overview');
-window.HarAudit = { ...require('./audit-data'), ...require('./audit-table'), ...require('./audit-panels') };
 
 // VS Code adds Cut/Copy/Paste unless the WebView handles the event. A selection
 // elsewhere in the document must not enable the menu over empty space.
@@ -281,4 +279,4 @@ function enableOpenTab(tools, searchButton, hint, open) {
     return placeHint;
 }
 
-window.HarBodyViewer = { describe, mount, prettyJSON, hexRow, previewHTML, isHostMessage, setHostApi: api => { hostApi = api; } };
+module.exports = { describe, mount, prettyJSON, hexRow, previewHTML, isHostMessage, setHostApi: api => { hostApi = api; } };

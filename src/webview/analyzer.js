@@ -997,87 +997,9 @@ function populateFilterOptions(entries) {
 
 // Build the tab list after rendering. A page can contain several independent
 // sections (query and form rows, or entry and request comments).
-function refreshInspectorTabs() {
-    document.querySelectorAll(".inspector-panel").forEach(function (panel) {
-        var group = panel.querySelector(".tab-group");
-        var pages = Array.from(panel.querySelectorAll(".inspector-panel-content > .page:not([disabled])"));
-        var available = pages.filter(function (page) {
-            return !page.querySelector(":scope > .inspector-section") ||
-                page.querySelector(":scope > .inspector-section:not([hidden])");
-        });
-        function activate(current) {
-            pages.forEach(function (page) {
-                page.classList.toggle("show", page === current);
-                page.inert = page !== current;
-            });
-            for (var tab of group.children) {
-                var active = tab.name === current.getAttribute("name");
-                tab.classList.toggle("selected", active);
-                tab.setAttribute("aria-pressed", active);
-            }
-            group.querySelector(".selected")?.scrollIntoView({block:"nearest", inline:"nearest"});
-        }
-        group.replaceChildren(...available.map(function (page) {
-            var tab = document.createElement("button");
-            tab.type = "button";
-            tab.name = tab.textContent = page.getAttribute("name");
-            tab.className = "tab";
-            tab.onclick = function () {
-                activate(page);
-                renderRawViews();
-            };
-            return tab;
-        }));
-        activate(available.find(page => page.classList.contains("show")) || available[0]);
-    });
-}
-
-// Native title popups are unreliable in WebViews. Keep one tooltip outside
-// the search box so its overflow clipping cannot hide the hint.
-function bindToolbarHints(toolbar) {
-    const tip = toolbar.querySelector(".toolbar-tooltip");
-    const view = toolbar.ownerDocument.defaultView;
-    let timer;
-    function dismiss() {
-        clearTimeout(timer);
-        tip.hidden = true;
-    }
-    function show(button) {
-        dismiss();
-        if (button.hidden || button.disabled) return;
-        const rect = button.getBoundingClientRect();
-        tip.textContent = button.getAttribute("aria-label");
-        tip.hidden = false;
-        const margin = 6;
-        const center = rect.left + (rect.width - tip.offsetWidth) / 2;
-        const below = rect.bottom + margin;
-        const top = below + tip.offsetHeight <= view.innerHeight ? below : rect.top - tip.offsetHeight - margin;
-        tip.style.left = Math.max(margin, Math.min(center, view.innerWidth - tip.offsetWidth - margin)) + "px";
-        tip.style.top = Math.max(margin, top) + "px";
-    }
-    for (const button of toolbar.querySelectorAll("[data-toolbar-hint]")) {
-        button.addEventListener("pointerenter", event => {
-            if (event.pointerType === "touch" || event.buttons) return;
-            dismiss();
-            timer = setTimeout(() => show(button), 240);
-        });
-        button.addEventListener("focus", () => {
-            if (button.matches(":focus-visible")) show(button);
-        });
-        button.addEventListener("pointerleave", dismiss);
-        button.addEventListener("blur", dismiss);
-    }
-    toolbar.addEventListener("pointerdown", dismiss);
-    toolbar.addEventListener("click", dismiss);
-    view.addEventListener("keydown", event => { if (event.key === "Escape") dismiss(); });
-    view.addEventListener("blur", dismiss);
-    view.addEventListener("resize", dismiss);
-    return dismiss;
-}
-
 function setupGUI() {
     if (dismissToolbarHint) dismissToolbarHint();
-    else dismissToolbarHint = bindToolbarHints($(".toolbar")[0]);
+    else dismissToolbarHint = window.HarToolbar.bindToolbarHints($(".toolbar")[0]);
 
     $(".inspector-panel").each(function () {
         $(this).find(".tab-group").empty();
@@ -1224,8 +1146,8 @@ function selectReq(index) {
             ));
         }
     });
-    if (window.HarOverview) {
-        window.HarOverview.renderOverview(document.querySelector(".request-overview"), selectedReq.obj, har.log.creator);
+    if (window.HarInspector) {
+        window.HarInspector.renderOverview(document.querySelector(".request-overview"), selectedReq.obj, har.log.creator);
     }
     setupDataTableColumnResizers();
 
@@ -1259,19 +1181,12 @@ function selectReq(index) {
         } else {
             $(this).removeClass("formatted");
         }
-        // if(selectedReq != null && selectedReq.content.length > 10000){
-        //     $(this).addClass("collapsable").addClass("collapsed");
-        //     $(this).html(selectedReq.contentShort);
-        // }else{
-        //     $(this).removeClass("collapsable").removeClass("collapsed");
-        //     $(this).html(selectedReq.content);
-        // }
-        $(this).html(selectedReq.contentShort.toString().toHtmlEntities());
+        $(this).text(selectedReq.contentShort);
     });
 
     // Run after the generic field visibility updates so they cannot reveal the old text view.
     renderBodyViews();
-    refreshInspectorTabs();
+    window.HarInspector.refreshInspectorTabs(renderRawViews);
     renderRawViews();
 
     $(".stack").html("");
@@ -1293,31 +1208,16 @@ function selectReq(index) {
     $(".request-inspector").addClass("ready");
 }
 
-function toggleBlockCollapse(block) {
-    if (block.hasClass("collapsed")) {
-        block.removeClass("collapsed");
-        $(block).html(getNested($(block).attr("data")).toString().toHtmlEntities());
-    } else {
-        block.addClass("collapsed");
-        $(block).html(getNested($(block).attr("data") + "Short").toString().toHtmlEntities());
-    }
-}
-
 function formatXML(input, indent) {
-    indent = indent || '\t'; //you can set/define other ident than tabs
-
-
-    //PART 1: Add \n where necessary
-    xmlString = input.replace(/^\s+|\s+$/g, '');  //trim it (just in case) {method trim() not working in IE8}
-
-    xmlString = input
+    indent = indent || '\t';
+    const xmlString = input
         .replace(/(<([a-zA-Z]+\b)[^>]*>)(?!<\/\2>|[\w\s])/g, "$1\n") //add \n after tag if not followed by the closing tag of pair or text node
         .replace(/(<\/[a-zA-Z]+[^>]*>)/g, "$1\n") //add \n after closing tag
         .replace(/>\s+(.+?)\s+<(?!\/)/g, ">\n$1\n<") //add \n between sets of angled brackets and text node between them
         .replace(/>(.+?)<([a-zA-Z])/g, ">\n$1\n<$2") //add \n between angled brackets and text node between them
         .replace(/\?></, "?>\n<") //detect a header of XML
 
-    xmlArr = xmlString.split('\n');  //split it into an array (for analise each line separately)
+    const xmlArr = xmlString.split('\n');  //split it into an array (for analise each line separately)
 
 
 
@@ -1474,7 +1374,7 @@ function loadHAR(harText) {
     $(".request-items").empty();
     auditFile = parsed?.file;
     if (auditFile) window.HarAudit.prepareReports(auditFile, vscode);
-    matchesPlatform = auditFile && window.HarAudit.setupPlatformFilter(auditFile.requests, runSearch);
+    matchesPlatform = auditFile && window.HarToolbar.setupPlatformFilter(auditFile.requests, runSearch);
     populateFilterOptions(har.log.entries);
     for (var i = 0; i < har.log.entries.length; i++) {
         addRequestItem(har.log.entries[i]);
@@ -1630,22 +1530,10 @@ window.addEventListener('message', event => {
 });
 
 $(document).ready(function () {
+    setupGUI();
     if (window.harSource) {
         loadHARByURL(window.harSource);
     } else {
         showLoadError(new Error("No HAR file was provided to the analyzer."));
     }
 });
-
-String.prototype.toHtmlEntities = function () {
-    return this.replace(/./gm, function (s) {
-        // return "&#" + s.charCodeAt(0) + ";";
-        return (s.match(/[a-z0-9\s]+/i)) ? s : "&#" + s.charCodeAt(0) + ";";
-    });
-};
-
-String.fromHtmlEntities = function (string) {
-    return (string + "").replace(/&#\d+;/gm, function (s) {
-        return String.fromCharCode(s.match(/\d+/gm)[0]);
-    })
-};

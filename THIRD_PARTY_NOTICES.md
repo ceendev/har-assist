@@ -2,7 +2,7 @@
 
 Har Assist bundles [CodeMirror 6](https://codemirror.net/), its selected language
 packages and supporting libraries (including Lezer, style-mod, crelt and
-w3c-keyname) into `media/body-viewer.bundle.js`. Their license files and package
+w3c-keyname) into `dist/webview/components.bundle.js`. Their license files and package
 metadata identifying versions and authors are retained under `node_modules/`.
 CodeMirror and Lezer use the MIT license. The bundle is generated with esbuild;
 separate library source trees and development tooling are not shipped.
@@ -14,7 +14,7 @@ see `node_modules/@vscode/codicons/LICENSE` and `LICENSE-CODE`.
 The following MIT-licensed components also retain their attribution here:
 
 - [jQuery 3.3.1](https://jquery.com/), (c) JS Foundation and other contributors.
-  The original notice remains in `media/jquery.min.js`.
+  The original notice remains in `resources/vendor/jquery.min.js`.
 - [lossless-json](https://github.com/josdejong/lossless-json), copyright (c)
   2016-2026 Jos de Jong. Its license is included under `node_modules/lossless-json`.
 - [quickjs-emscripten 0.32.0](https://github.com/justjake/quickjs-emscripten),

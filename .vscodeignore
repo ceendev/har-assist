@@ -2,23 +2,23 @@
 # original artwork, source maps, tests and local HAR files stay out of the VSIX.
 **/*
 !package.json
-!extension.js
+!dist/extension.js
 !README.md
 !CHANGELOG.md
 !LICENSE.md
 !ARTWORK-PROVENANCE.md
 !THIRD_PARTY_NOTICES.md
 !resources/har-assist-icon.png
-!media/analyzer.html
-!media/script.js
-!media/style.css
-!media/jquery.min.js
-!media/body-viewer.bundle.js
-!media/audit-worker.bundle.js
-!media/content-viewer.css
-!media/audit.css
-!media/audit-report.css
-!media/body-panel.js
+!resources/vendor/jquery.min.js
+!dist/webview/analyzer.html
+!dist/webview/analyzer.js
+!dist/webview/analyzer.css
+!dist/webview/components.bundle.js
+!dist/webview/audit-worker.bundle.js
+!dist/webview/content-viewer.css
+!dist/webview/audit.css
+!dist/webview/audit-report.css
+!dist/webview/panel.js
 
 # CodeMirror and its selected languages are bundled above. Only the icon font
 # and CSS are loaded separately.

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>Har Assist</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="../../dist/webview/content-viewer.css">
+    <link rel="stylesheet" href="../../dist/webview/analyzer.css">
+    <link rel="stylesheet" href="../../dist/webview/audit.css">
+    <link rel="stylesheet" href="../../node_modules/@vscode/codicons/dist/codicon.css">
+</head>
+<body>
+    <script src="../../resources/vendor/jquery.min.js"></script>
+    <script src="../../dist/webview/components.bundle.js"></script>
+    <script>
+        window.acquireVsCodeApi = () => ({ postMessage() {} });
+        window.harSource = '../fixtures/example.har';
+        async function preview() {
+            const response = await fetch('../../dist/webview/analyzer.html');
+            if (!response.ok) throw new Error('Run npm run build before opening the preview.');
+            document.body.insertAdjacentHTML('beforeend', await response.text());
+            const analyzer = document.createElement('script');
+            analyzer.src = '../../dist/webview/analyzer.js';
+            document.body.append(analyzer);
+        }
+        preview().catch(error => { document.body.textContent = error.message; });
+    </script>
+</body>
+</html>

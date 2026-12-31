@@ -24,11 +24,18 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	await run('unzip', ['-q', vsix, '-d', temp]);
 	const extensionRoot = path.join(temp, 'extension');
 	const bundledAssets = new Set([
-        'media/body-viewer.bundle.js',
-        'media/audit-worker.bundle.js',
-        'media/audit.css',
-        'media/audit-report.css',
-        'media/content-viewer.css',
+		'dist/extension.js',
+		'dist/webview/analyzer.html',
+		'dist/webview/analyzer.js',
+		'dist/webview/analyzer.css',
+		'dist/webview/components.bundle.js',
+		'dist/webview/audit-worker.bundle.js',
+		'dist/webview/audit.css',
+		'dist/webview/audit-report.css',
+		'dist/webview/content-viewer.css',
+		'dist/webview/panel.js',
+		'resources/har-assist-icon.png',
+		'resources/vendor/jquery.min.js',
 		'node_modules/@vscode/codicons/dist/codicon.css',
 		'node_modules/@vscode/codicons/dist/codicon.ttf'
 	]);
@@ -38,6 +45,10 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 		if (!fs.statSync(file).isFile()) continue;
 		expanded += fs.statSync(file).size;
 		const relative = path.relative(extensionRoot, file).split(path.sep).join('/');
+		assert.ok(!/^(src|test|scripts|docs|\.github)\//.test(relative), 'Development files leaked into VSIX: ' + relative);
+		if (/^(dist|resources)\//.test(relative)) {
+			assert.ok(bundledAssets.has(relative), 'Unexpected runtime asset: ' + relative);
+		}
 		if (relative.startsWith('node_modules/')) {
 			assert.ok(bundledAssets.has(relative) || /^(LICENSE[^/]*|NOTICE[^/]*|package\.json)$/.test(path.basename(relative)), 'Unneeded dependency asset: ' + relative);
 		}
@@ -59,6 +70,7 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	}
 	const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
 	assert.equal(manifest.version, require('../package.json').version);
+	assert.equal(manifest.main, './dist/extension.js');
 	assert.ok(fs.existsSync(path.join(extensionRoot, manifest.icon)), 'Missing Marketplace icon');
 	const childEnv = { ...process.env, HAR_ASSIST_TEST_ROOT: extensionRoot };
 	// Start an independent runner; inheriting the parent test context can cause
@@ -66,7 +78,8 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	delete childEnv.NODE_TEST_CONTEXT;
 	const suites = [
 		'test/content-viewer.test.js', 'test/request-list.test.js', 'test/overview.test.js',
-		'test/request-path.test.js', 'test/audit-view.test.js', 'test/audit-worker.test.js'
+		'test/request-path.test.js', 'test/audit-view.test.js', 'test/audit-worker.test.js',
+		'test/toolbar.test.js'
 	];
 	const { stdout } = await run(process.execPath, ['--test', '--test-reporter=tap', ...suites], {
 		cwd: root,

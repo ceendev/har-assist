@@ -13,7 +13,7 @@ class HarCustomEditorProvider {
 	}
 
 	async resolveCustomEditor(document, webviewPanel) {
-		const markupPath = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'analyzer.html');
+		const markupPath = webviewFile(this.context.extensionUri, 'analyzer.html');
 		const markup = await fs.promises.readFile(markupPath.fsPath, 'utf8');
 		renderHarEditor(webviewPanel, document, {
 			extensionUri: this.context.extensionUri,
@@ -63,13 +63,20 @@ function activate(context) {
 
 function deactivate() {}
 
+function webviewFile(extensionUri, file) {
+	return vscode.Uri.joinPath(extensionUri, 'dist', 'webview', file);
+}
+
+function webviewResources(webview, extensionUri) {
+	return {
+		asset: file => webview.asWebviewUri(webviewFile(extensionUri, file)),
+		codicons: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.css')),
+		jquery: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'resources', 'vendor', 'jquery.min.js'))
+	};
+}
+
 function renderHarEditor(panel, document, context) {
-	const cssPath = vscode.Uri.joinPath(context.extensionUri, 'media', 'style.css');
-	const codiconsPath = vscode.Uri.joinPath(context.extensionUri, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.css');
-	const jqueryPath = vscode.Uri.joinPath(context.extensionUri, 'media', 'jquery.min.js');
-	const scriptPath = vscode.Uri.joinPath(context.extensionUri, 'media', 'script.js');
-	const bodyViewerPath = vscode.Uri.joinPath(context.extensionUri, 'media', 'body-viewer.bundle.js');
-	const bodyViewerCssPath = vscode.Uri.joinPath(context.extensionUri, 'media', 'content-viewer.css');
+	const { asset, codicons, jquery } = webviewResources(panel.webview, context.extensionUri);
 	const harUri = panel.webview.asWebviewUri(document.sourceUri);
 	const resourceRoots = [context.extensionUri, vscode.Uri.joinPath(document.sourceUri, '..')];
 
@@ -82,16 +89,16 @@ function renderHarEditor(panel, document, context) {
 		<head>
 			<meta charset="UTF-8">
 			<meta name="viewport" content="width=device-width, initial-scale=1.0">
-			<link rel="stylesheet" href="${panel.webview.asWebviewUri(bodyViewerCssPath)}">
-			<link rel="stylesheet" href="${panel.webview.asWebviewUri(cssPath)}">
-			<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit.css'))}">
-			<link href="${panel.webview.asWebviewUri(codiconsPath)}" rel="stylesheet" />
+			<link rel="stylesheet" href="${asset('content-viewer.css')}">
+			<link rel="stylesheet" href="${asset('analyzer.css')}">
+			<link rel="stylesheet" href="${asset('audit.css')}">
+			<link href="${codicons}" rel="stylesheet" />
 		</head>
 		<body>
 			<script>window.harSource = ${JSON.stringify(harUri.toString())};</script>
-			<script src="${panel.webview.asWebviewUri(jqueryPath)}"></script>
-			<script src="${panel.webview.asWebviewUri(bodyViewerPath)}"></script>
-			<script src="${panel.webview.asWebviewUri(scriptPath)}"></script>
+			<script src="${jquery}"></script>
+			<script src="${asset('components.bundle.js')}"></script>
+			<script src="${asset('analyzer.js')}"></script>
 			${context.markup}
 		</body>
 		</html>`;
@@ -186,22 +193,19 @@ function openViewer(context, kind, title, column, data) {
 		retainContextWhenHidden: true,
 		localResourceRoots: [context.extensionUri]
 	});
-	const viewerScript = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'body-viewer.bundle.js'));
-	const viewerCss = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'content-viewer.css'));
-	const panelScript = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'body-panel.js'));
+	const { asset, codicons } = webviewResources(panel.webview, context.extensionUri);
 	const payload = JSON.stringify(data).replace(/</g, '\\u003c');
 	const body = kind === 'body';
-	const codicons = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.css'));
 	panel.webview.html = `<!doctype html><html class="${body ? 'body-tab' : 'audit-tab-page'}" lang="zh-CN"><head><meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<link rel="stylesheet" href="${viewerCss}">
-		<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit.css'))}">
+		<link rel="stylesheet" href="${asset('content-viewer.css')}">
+		<link rel="stylesheet" href="${asset('audit.css')}">
 		${kind === 'audit' ? `<link rel="stylesheet" href="${codicons}">
-		<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit-report.css'))}">` : ''}
+		<link rel="stylesheet" href="${asset('audit-report.css')}">` : ''}
 		</head>
 		<body><main id="body-editor" class="${body ? 'body-viewer' : 'audit-panel'}"></main>
 		<script id="body-payload" type="application/json">${payload}</script>
-		<script src="${viewerScript}"></script><script src="${panelScript}"></script>
+		<script src="${asset('components.bundle.js')}"></script><script src="${asset('panel.js')}"></script>
 		</body></html>`;
 	if (body) panel.webview.onDidReceiveMessage(message => copyBody(panel.webview, message), undefined, context.subscriptions);
 	return panel;

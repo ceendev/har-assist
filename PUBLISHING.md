@@ -55,12 +55,17 @@ published version cannot be reused; increment the version for every release.
 
 ## Package contents and checks
 
-`.vscodeignore` is a runtime allowlist. `npm run build` bundles the viewers,
-CodeMirror and lossless JSON support into `media/body-viewer.bundle.js`. The
-separate `media/audit-worker.bundle.js` contains QuickJS and its WebAssembly
-runtime for local, user-triggered audit checks. Git ignores both generated
-files. `npm run check` and VSCE's `vscode:prepublish` hook rebuild them.
-Ship the bundles, viewer styles, Codicons CSS/font and dependency notices.
+`.vscodeignore` is a runtime allowlist. `npm run build` creates the extension
+entry point at `dist/extension.js` and the browser runtime in `dist/webview/`.
+`components.bundle.js` includes the Inspector, toolbar, audit UI, viewer,
+CodeMirror and lossless JSON support. Its sibling `audit-worker.bundle.js`
+contains QuickJS and its WebAssembly runtime for user-triggered checks.
+The other browser scripts, styles and markup are copied without rewriting.
+
+Git ignores `dist/`. Both `npm run check` and VSCE's `vscode:prepublish` hook
+rebuild it. Ship the listed runtime files, icon, jQuery, Codicons CSS/font and
+dependency notices. Source maps, development previews and HAR files stay out
+of the VSIX.
 
 `npm run check:package` extracts the actual VSIX into a temporary directory and
 runs viewer and audit tests using only its packaged runtime resources. It also

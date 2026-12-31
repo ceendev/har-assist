@@ -329,7 +329,12 @@ interface ReportAudit {
 
 ## Development
 
-Use Node.js 22 or later:
+The VS Code extension starts in `src/extension.js`. The HAR editor and
+standalone tabs live in `src/webview/`, with separate modules for `inspector/`,
+`viewer/`, `toolbar/` and `audit/`. Icons and the vendored jQuery file live in
+`resources/`. Edit the sources and run `npm run build` to regenerate `dist/`.
+
+Use Node.js 22 or later to build and check the extension.
 
 ```bash
 npm ci
@@ -337,6 +342,12 @@ npm run check
 npm run package
 npm run check:package
 ```
+
+Press **F5** in VS Code to build and start the Extension Development Host,
+then open `test/fixtures/example.har` or `docs/examples/har-audit-1.0.har`.
+For a browser-only preview of the request list, serve the repository root
+on localhost after building and open `/test/preview/`. Use the Extension
+Development Host for clipboard operations and separate editor tabs.
 
 The package command creates `har-assist.vsix`. Install it with VS Code's
 **Extensions: Install from VSIX...** command.

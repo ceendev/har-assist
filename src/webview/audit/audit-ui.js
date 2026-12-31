@@ -1,6 +1,6 @@
 /* eslint-env browser */
 const { display, stringify, statusText, label, countKey } = require('./audit-data');
-const { element } = require('./audit-table');
+const { element } = require('../dom');
 const { renderFragment } = require('./audit-fragment');
 const { highlightTree, classHighlighter } = require('@lezer/highlight');
 

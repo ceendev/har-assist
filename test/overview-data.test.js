@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createOverview, formatTime } = require('../media/overview');
+const { createOverview, formatTime } = require('../src/webview/inspector/overview');
 const { overviewEntry } = require('./helpers/overview-entry');
 process.env.TZ = 'Asia/Shanghai';
 

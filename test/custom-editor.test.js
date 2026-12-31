@@ -83,7 +83,7 @@ Module._load = function (request, parent, isMain) {
 
 let extension;
 try {
-	extension = require('../extension');
+	extension = require('..');
 	extension.activate({ subscriptions: [] });
 } finally {
 	Module._load = originalLoad;

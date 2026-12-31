@@ -36,7 +36,7 @@
     "onCommand:har-assist.open",
     "onCustomEditor:har-assist.editor"
   ],
-  "main": "./extension.js",
+  "main": "./dist/extension.js",
   "contributes": {
     "customEditors": [
       {
@@ -61,11 +61,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "vscode:prepublish": "npm run build",
-    "check": "npm run build && node --check extension.js && node --check media/script.js && node --check media/content-viewer.js && node --check media/body-panel.js && node test/custom-editor.test.js && node test/har-entry.test.js && node test/filter-behavior.test.js && node --test test/audit-data.test.js test/audit-view.test.js test/audit-worker.test.js test/toolbar.test.js test/body-data.test.js test/content-viewer.test.js test/request-list.test.js test/overview-data.test.js test/overview.test.js test/request-path.test.js",
+    "check": "npm run build && node --check dist/extension.js && node --check dist/webview/analyzer.js && node --check dist/webview/panel.js && node test/custom-editor.test.js && node test/har-entry.test.js && node test/filter-behavior.test.js && node --test test/audit-data.test.js test/audit-view.test.js test/audit-worker.test.js test/toolbar.test.js test/body-data.test.js test/content-viewer.test.js test/request-list.test.js test/overview-data.test.js test/overview.test.js test/request-path.test.js",
     "lint": "eslint .",
     "package": "vsce package --out har-assist.vsix",
     "check:package": "node --test test/package.test.js",
-    "pretest": "npm run lint",
+    "pretest": "npm run build && npm run lint",
     "test": "node ./test/runTest.js"
   },
   "devDependencies": {

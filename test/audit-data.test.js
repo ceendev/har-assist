@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { inspectLog } = require('../media/audit-data');
+const { inspectLog } = require('../src/webview/audit/audit-data');
 const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/examples/har-audit-1.0.har'), 'utf8')).log;
 
 test('report checks independent nodes once and resolves original positions without grouping by URL', () => {

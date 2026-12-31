@@ -4,10 +4,10 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { JSDOM } = require('jsdom');
 
-const root = path.resolve(__dirname, '..');
-const markup = fs.readFileSync(path.join(root, 'media/analyzer.html'), 'utf8');
-const script = fs.readFileSync(path.join(root, 'media/script.js'), 'utf8');
-const jquery = fs.readFileSync(path.join(root, 'media/jquery.min.js'), 'utf8');
+const root = process.env.HAR_ASSIST_TEST_ROOT || path.resolve(__dirname, '..');
+const markup = fs.readFileSync(path.join(root, 'dist/webview/analyzer.html'), 'utf8');
+const script = fs.readFileSync(path.join(root, 'dist/webview/analyzer.js'), 'utf8');
+const jquery = fs.readFileSync(path.join(root, 'resources/vendor/jquery.min.js'), 'utf8');
 
 function entry(options = {}) {
 	return {
@@ -59,7 +59,7 @@ async function createToolbar(t, entries) {
 	window.harSource = 'https://har.test/fixture.har';
 	window.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ log: { entries } }) });
 	window.eval(jquery);
-	window.eval(fs.readFileSync(path.join(root, 'media/body-viewer.bundle.js'), 'utf8'));
+	window.eval(fs.readFileSync(path.join(root, 'dist/webview/components.bundle.js'), 'utf8'));
 	window.eval(script);
 	const loaded = new Promise((resolve, reject) => {
 		const load = window.loadHAR;
@@ -68,7 +68,6 @@ async function createToolbar(t, entries) {
 		};
 	});
 	// Exercise the same initial setup + asynchronous HAR load as the webview.
-	for (const inline of window.document.querySelectorAll('script:not([src])')) window.eval(inline.textContent);
 	await loaded;
 	t.after(() => assert.deepEqual(errors, [], 'toolbar events must not throw'));
 	const $ = window.$;
