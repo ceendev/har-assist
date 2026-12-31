@@ -191,10 +191,14 @@ function openViewer(context, kind, title, column, data) {
 	const panelScript = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'body-panel.js'));
 	const payload = JSON.stringify(data).replace(/</g, '\\u003c');
 	const body = kind === 'body';
+	const codicons = panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.css'));
 	panel.webview.html = `<!doctype html><html class="${body ? 'body-tab' : 'audit-tab-page'}" lang="zh-CN"><head><meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
 		<link rel="stylesheet" href="${viewerCss}">
-		<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit.css'))}"></head>
+		<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit.css'))}">
+		${kind === 'audit' ? `<link rel="stylesheet" href="${codicons}">
+		<link rel="stylesheet" href="${panel.webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', 'audit-report.css'))}">` : ''}
+		</head>
 		<body><main id="body-editor" class="${body ? 'body-viewer' : 'audit-panel'}"></main>
 		<script id="body-payload" type="application/json">${payload}</script>
 		<script src="${viewerScript}"></script><script src="${panelScript}"></script>

@@ -39,7 +39,13 @@ and interactive checks.
   expand into a nine-column tree with values and expected values side by side.
   Hover over descriptions, inputs, algorithms and additional information to read
   full notes and interact with rendered HTML.
-- View context, scripts and independent reports for individual requests and the file.
+- Use the **上下文** and **审计** toolbar icons to open context and audit views.
+  Each JavaScript source has its own named tab. The report opens with three
+  cards for total requests, requests with audit data and requests without it.
+  Review request and field results separately, filter and expand grouped issues,
+  or switch to the original report JSON in the upper right.
+- Right-click selected text to copy it. Editable controls keep their editing
+  menu. Empty space in the request list no longer opens a clipboard menu.
 - Inspect a Reqable-style overview with basic metadata and collapsible application,
   connection, timing and size groups. Preserve Reqable's microsecond timestamps,
   align resizable key/value columns, and distinguish unknown values from zero.
@@ -103,7 +109,7 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 
 ### 在 Har Assist 中复核
 
-1. 打开[示例文件](docs/examples/har-audit-1.0.har)。点域名前的「上下文」，左侧会展开 `app` 和 `order`。点搜索框右侧的「审计」，右侧可切换「报告」和「脚本」。文件只带其中一项时会直接显示该项。再次点击已打开的入口会回到原标签页。
+1. 打开[示例文件](docs/examples/har-audit-1.0.har)。悬停在域名前和搜索框后的图标上，可分别看到「上下文」和「审计」。点击「上下文」，左侧会展开 `app` 和 `order`。点击「审计」，右侧可切换「报告」和「脚本」。每个脚本以名称作为子选项卡，选中后可查看说明和只读源码。文件只带报告或脚本时会直接显示对应内容。
 2. 点第一行「报告」列的「5 项」查看本次请求的统计和待办。第二行是同一 URL 的另一次请求，有 1 项待办。第三行没有审计数据，报告列留空。没有任何请求审计时，整列隐藏。
 3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。编号取自 `log.entries` 的原始顺序，从 1 开始，在当前文件内唯一，筛选后保持不变。报告引用仍使用生产者写入的 `RequestAudit.id`。
 4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
@@ -114,7 +120,20 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 
 上下文和审计入口分别由 `log._context` 与 `log._audit` 或 `log._script` 控制。普通 HAR 和 Reqable 文件无需转换。常规主机表只显示主机地址，普通路径表仍按「序号」「路径值」逐段展示。响应头和响应体可复用树表展示，1.0 生产者只需写请求侧审计。响应字段不参与报告统计。
 
-出现提示时，可以展开「审计数据提示」和「原始报告」检查文件。统计不一致时会并列展示生产者统计和按字段树复核的结果。未知版本只展示原始报告，失效引用不会按 URL 猜配。找不到独立结论的字段用 `—` 表示。
+选中主机、字段、报告或脚本中的文字后，可以在选区上右键复制。搜索框等可编辑区域保留编辑菜单。在请求列表空白处右键不会弹出剪贴板菜单。
+
+### 查看文件审计报告
+
+「报告」默认打开**可视报告**。点击右上角的**原始报告**查看 `log._audit` 的只读 JSON。切回可视报告时保留问题筛选、已展开的详情和滚动位置。
+
+![示例报告的三张请求审计卡片、请求统计、字段统计和问题清单](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-report.png)
+
+- **请求审计**按请求计数。样例共有 3 次请求，2 次提供审计，1 次未提供。请求本身、请求头或查询参数带有 `_audit` 都会计入「提供审计」。第二条请求标记为「未审计」，仍有审计数据。
+- **请求统计**只统计有独立 `RequestAudit.status` 的请求。样例只有第二条请求给出了整条请求的结论。
+- **字段统计**展示报告中的五类字段结论，样例共 12 项。统计不一致时会同时展示按字段树复核的结果。
+- **问题清单**可按状态筛选。平台、版本、请求名、问题层级、字段路径和引用位置、归属、状态及错误码都一致的问题合并展示。展开一行可按请求编号查看每次出现的详情，包括请求审计 ID、引用路径、值、预期值和说明。文件级异常及无法定位的引用单独列出。
+
+遇到异常可展开「审计数据提示」并切换到「原始报告」核对。未知版本只展示原始报告和提示，失效引用不会按 URL 猜配。找不到独立结论的字段用 `—` 表示。
 
 ### 按平台和版本筛选
 

@@ -27,6 +27,7 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
         'media/body-viewer.bundle.js',
         'media/audit-worker.bundle.js',
         'media/audit.css',
+        'media/audit-report.css',
         'media/content-viewer.css',
 		'node_modules/@vscode/codicons/dist/codicon.css',
 		'node_modules/@vscode/codicons/dist/codicon.ttf'

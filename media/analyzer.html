@@ -1,6 +1,8 @@
 <div class="toolbar">
     <div class="toolbar-controls">
-        <button type="button" data-audit-panel="context" title="在左侧打开上下文" hidden>上下文</button>
+        <button type="button" data-audit-panel="context" title="上下文" aria-label="上下文" hidden>
+            <span class="codicon codicon-symbol-variable" aria-hidden="true"></span>
+        </button>
         <div class="toolbar-select">
             <select class="domain-filter" aria-label="域名过滤">
                 <option value="">全部域名</option>
@@ -65,7 +67,9 @@
             <button class="case-sensitive" type="button" aria-label="区分大小写" title="区分大小写" aria-pressed="false">Aa</button>
             <button class="clear-search" type="button" aria-label="清除搜索">×</button>
         </div>
-        <button type="button" data-audit-panel="audit" title="在右侧打开审计" hidden>审计</button>
+        <button type="button" data-audit-panel="audit" title="审计" aria-label="审计" hidden>
+            <span class="codicon codicon-checklist" aria-hidden="true"></span>
+        </button>
     </div>
     <div class="quick-filters" role="toolbar" aria-label="快捷过滤">
         <div class="quick-filter-group">

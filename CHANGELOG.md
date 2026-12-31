@@ -2,6 +2,18 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.37
+
+- Switch between the visual audit report and the original JSON in the upper
+  right. The visual report keeps its filters, expanded rows and scroll position.
+- See total requests, requests with audit data and requests without it on
+  three cards. Compare request and field verdicts separately, filter grouped
+  issues by status and expand a row to inspect each occurrence.
+- Open each audit script in a named tab with read-only JavaScript highlighting.
+  Hover over the new toolbar icons for **上下文** and **审计**.
+- Keep right-click actions on selected text and in editable controls. Suppress
+  the clipboard menu over empty space.
+
 ## 0.1.36
 
 - Double-click the Inspector URL or focus it and press Enter to copy the full

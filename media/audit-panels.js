@@ -1,45 +1,12 @@
 /* eslint-env browser */
-const { record, display, displayValue, stringify, statusText, label, countKey, own } = require('./audit-data');
+const { record, display, displayValue, stringify, own } = require('./audit-data');
 const { element } = require('./audit-table');
-const { renderFragment } = require('./audit-fragment');
+const { icon, button, appendRich, warnings, verdict, stats, original, sourceView } = require('./audit-ui');
+const { fileReport } = require('./audit-report');
 const { setupPlatformFilter } = require('./platform-filter');
+const { javascriptLanguage } = require('@codemirror/lang-javascript');
 
-function button(className, title, onClick) {
-    const b = element('button', className, title);
-    b.type = 'button';
-    b.addEventListener('click', onClick);
-    return b;
-}
-function appendRich(parent, text, scope) {
-    if (text === undefined) return;
-    const note = element('div', 'audit-note');
-    renderFragment(note, text, scope);
-    parent.append(note);
-}
-function warnings(parent, messages) {
-    if (!messages.length) return;
-    const list = element('details', 'audit-warnings');
-    list.open = true;
-    list.append(element('summary', '', '审计数据提示 · ' + messages.length));
-    for (const text of messages) list.append(element('div', '', text));
-    parent.append(list);
-}
-function verdict(status) {
-    const el = element('span', 'audit-verdict', label(status));
-    el.dataset.status = typeof status === 'string' ? status : '';
-    return el;
-}
-function stats(values, title) {
-    const group = element('div', 'audit-stats');
-    group.setAttribute('aria-label', title);
-    for (const status of Object.keys(statusText)) {
-        const item = element('div');
-        item.append(element('strong', '', display(values?.[countKey(status)])), verdict(status));
-        group.append(item);
-    }
-    return group;
-}
-function showIssues(parent, issues, file, showRequest) {
+function showIssues(parent, issues, file) {
     if (!issues.length) parent.append(element('p', 'audit-muted', '暂无待办'));
     for (const {status, entry, item, node, pointer, fileLevel} of issues) {
         const card = element('article', 'audit-issue');
@@ -48,10 +15,6 @@ function showIssues(parent, issues, file, showRequest) {
         const audit = node?.audit || ra;
         const name = node ? display(node.name) : entry ? '整条请求' : fileLevel ? '文件' : '无法定位';
         heading.append(verdict(status), element('strong', '', name));
-        if (showRequest) {
-            if (entry) heading.append(element('span', 'audit-muted', [ra.name, ra.id].map(display).join(' · ')));
-            else if (item?.requestId) heading.append(element('span', 'audit-muted', display(item.requestId)));
-        }
         if (item?.code) heading.append(element('code', '', display(item.code)));
         card.append(heading);
         if (pointer || item?.pointer) card.append(element('code', 'audit-pointer', display(pointer || item.pointer)));
@@ -99,7 +62,7 @@ function openReport(file, result) {
     if (!issues.some(issue => !issue.node)) appendRich(dialog, ra?.information, scope);
     warnings(dialog, result.warnings);
     dialog.append(element('h3', '', '字段统计'), stats(counts, '字段统计'), element('h3', '', '待办 · ' + issues.length));
-    showIssues(dialog, issues, file, false);
+    showIssues(dialog, issues, file);
     dialog.addEventListener('cancel', closeReport);
     dialog.addEventListener('click', e => {
         if (e.target !== dialog) return;
@@ -156,11 +119,6 @@ function reportCell(file, index) {
 }
 
 
-function original(parent, value, title) {
-    const details = element('details', 'audit-original');
-    details.append(element('summary', '', title), element('pre', '', stringify(value, null, 2)));
-    parent.append(details);
-}
 function contextPanel(file) {
     const root = element('section', 'audit-context');
     root.append(element('h2', '', '上下文'));
@@ -195,86 +153,122 @@ function contextPanel(file) {
     return root;
 }
 
-function fileReport(file) {
-    const root = element('section', 'file-report');
-    const report = file.log._audit;
-    warnings(root, file.warnings);
-    if (file.supported && record(report)) {
-        const scope = {file, audit:report};
-        root.append(element('h2', '', typeof report.name === 'string' ? report.name : '审计报告'));
-        const meta = [report.id, report.producer?.name, report.producer?.version].filter(x => typeof x === 'string').join(' · ');
-        root.append(element('div', 'audit-muted',meta));
-        const dates = [report.startedDateTime, report.endedDateTime].filter(x => typeof x === 'string').join(' — ');
-        if (dates) root.append(element('div','audit-muted', dates));
-        appendRich(root, report.description, scope);
-        appendRich(root, report.information, scope);
-        root.append(element('h3', '', '字段统计'), stats(report.summary, '报告中的字段数'));
-        if (file.warnings.some(w => w.startsWith('summary.'))) {
-            root.append(element('h3', '', '字段复核结果'), stats(file.summary, '根据字段树重新计算'));
+// Each tab list owns its own focus and selection. Hidden panels keep their state.
+function tabs(parent, pages, prefix, label, bar = parent) {
+    const strip = element('div', prefix + '-tabs');
+    strip.setAttribute('role', 'tablist');
+    strip.setAttribute('aria-label', label);
+    bar.append(strip);
+    let current = -1;
+    function select(index, focus) {
+        if (current !== index) {
+            if (current >= 0) {
+                strip.children[current].setAttribute('aria-selected', 'false');
+                strip.children[current].tabIndex = -1;
+                pages[current].page.hidden = true;
+                if (pages[current].tools) pages[current].tools.hidden = true;
+            }
+            current = index;
+            const tab = strip.children[index];
+            tab.setAttribute('aria-selected', 'true');
+            tab.tabIndex = 0;
+            const item = pages[index];
+            item.page.hidden = false;
+            if (item.tools) item.tools.hidden = false;
+            if (item.render) {
+                item.render(item.page);
+                item.render = null;
+            }
         }
-        root.append(element('h3', '', '请求统计 · 共 ' + file.summary.requests + ' 次'), stats(file.requestCounts, '整条请求的独立结论'));
-        const count = file.requests.filter(Boolean).length;
-        root.append(element('div','audit-muted', count + ' 次提供审计数据，' + (file.summary.requests - count) + ' 次未提供'));
-        root.append(element('h3', '', '问题清单 · ' + file.issues.length));
-        showIssues(root, file.issues, file, true);
+        if (focus) {
+            const tab = strip.children[index];
+            tab.focus({ preventScroll:true });
+            tab.scrollIntoView({ block:'nearest', inline:'nearest' });
+        }
     }
-    original(root, report, '原始报告');
-    return root;
+    pages.forEach(({title,page},i) => {
+        const tab = button(prefix + '-tab', '', () => select(i, true));
+        tab.title = title;
+        tab.id = prefix + '-tab-' + i;
+        tab.setAttribute('role','tab');
+        tab.setAttribute('aria-selected', 'false');
+        tab.tabIndex = -1;
+        tab.append(icon(prefix === 'script' ? 'symbol-function' : i ? 'code' : 'checklist'), element('span','tab-title',title));
+        page.id = prefix + '-page-' + i;
+        page.hidden = true;
+        page.setAttribute('role','tabpanel');
+        page.setAttribute('aria-labelledby',tab.id);
+        tab.setAttribute('aria-controls',page.id);
+        tab.addEventListener('keydown',e => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            const n = pages.length;
+            const target = { ArrowLeft:(i+n-1)%n, ArrowRight:(i+1)%n, Home:0, End:n-1 }[e.key];
+            if (!Number.isInteger(target)) return;
+            e.preventDefault();
+            select(target, true);
+        });
+        strip.append(tab);
+        parent.append(page);
+    });
+    strip.addEventListener('wheel', e => {
+        if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+        const left = strip.scrollLeft;
+        strip.scrollLeft += e.deltaY;
+        if (strip.scrollLeft !== left) e.preventDefault();
+    }, { passive:false });
+    select(0, false);
+}
+
+function scriptSource(parent, text) {
+    const view = element('div', 'script-source');
+    const lines = text.split(/\r\n?|\n/).length;
+    const toolbar = element('div', 'script-caption');
+    toolbar.append(icon('file-code'), element('span', '', 'JavaScript'), element('span', 'audit-muted', lines + ' 行'));
+    view.append(toolbar,sourceView(text,javascriptLanguage,'JavaScript 源码'));
+    parent.append(view);
 }
 
 function scriptPanel(file) {
     const root = element('section', 'audit-scripts');
-    root.append(element('h2', '', '脚本'));
     const notes = file.warnings.filter(w => !file.supported || w.startsWith('_script'));
     warnings(root, notes);
     const scripts = file.log._script;
-    if (!Array.isArray(scripts) || !scripts.length) root.append(element('p', 'audit-muted', '没有可展示的脚本'));
-    else for (const script of scripts) {
-        if (!record(script)) continue;
-        const section = element('article');
-        section.append(element('h3','',display(script.name)));
-        if (file.supported) appendRich(section,script.description,{file});
-        section.append(element('pre','',display(script.source)));
-        root.append(section);
-    }
+    const pages = [];
+    if (Array.isArray(scripts)) scripts.forEach((script,index) => {
+        if (!record(script)) return;
+        const named = typeof script.name === 'string' && script.name.trim();
+        pages.push({
+            title: named ? script.name : '脚本 ' + (index + 1),
+            page: element('section','script-page'),
+            render(page) {
+                if (file.supported) appendRich(page, script.description, {file});
+                scriptSource(page, typeof script.source === 'string' ? script.source : display(script.source));
+            }
+        });
+    });
+    if (pages.length) tabs(root, pages, 'script', '脚本名称');
+    else root.append(element('p', 'audit-muted', '没有可展示的脚本'));
     if (notes.length) original(root,scripts,'原始脚本');
     return root;
 }
 
 function renderPanel(parent, file, kind) {
     if (kind === 'context') { parent.append(contextPanel(file)); return; }
-    const pages = [];
-    if (own(file.log, '_audit')) pages.push(['报告', fileReport(file)]);
-    if (own(file.log, '_script')) pages.push(['脚本', scriptPanel(file)]);
-    if (pages.length === 1) { parent.append(pages[0][1]); return; }
-    const tabs = element('div','audit-tabs');
-    tabs.setAttribute('role','tablist');
-    tabs.setAttribute('aria-label','审计');
-    parent.append(tabs);
-    function select(index) {
-        pages.forEach(([,page], i) => {
-            const tab = tabs.children[i];
-            tab.setAttribute('aria-selected',String(i === index));
-            tab.tabIndex = i === index ? 0 : -1;
-            page.hidden = i !== index;
-        });
+    const scripts = own(file.log, '_script') && scriptPanel(file);
+    if (!own(file.log, '_audit')) {
+        if (scripts) parent.append(scripts);
+        return;
     }
-    pages.forEach(([title,page],i) => {
-        const tab = button('audit-tab',title,() => select(i));
-        tab.id = 'audit-tab-' + i;
-        tab.setAttribute('role','tab');
-        page.id = 'audit-page-' + i;
-        page.setAttribute('role','tabpanel');
-        page.setAttribute('aria-labelledby',tab.id);
-        tab.setAttribute('aria-controls',page.id);
-        tab.addEventListener('keydown',e => {
-            if (['ArrowLeft','ArrowRight'].includes(e.key)) {
-                e.preventDefault(); select(1 - i); tabs.children[1 - i].focus();
-            }
-        });
-        tabs.append(tab);
-        parent.append(page);
-    });
-    select(0);
+    const bar = element('div','audit-navigation');
+    const report = fileReport(file);
+    parent.append(bar);
+    if (scripts) tabs(parent,[report,{title:'脚本',page:scripts}],'audit','审计',bar);
+    else {
+        const title = element('strong','report-label');
+        title.append(icon('checklist'),'报告');
+        bar.append(title);
+        parent.append(report.page);
+    }
+    bar.append(report.tools);
 }
 module.exports = { prepareReports, reportCell, renderPanel, setupPlatformFilter };

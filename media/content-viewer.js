@@ -16,6 +16,29 @@ const { mountHex } = require('./hex-view');
 window.HarOverview = require('./overview');
 window.HarAudit = { ...require('./audit-data'), ...require('./audit-table'), ...require('./audit-panels') };
 
+// VS Code adds Cut/Copy/Paste unless the WebView handles the event. A selection
+// elsewhere in the document must not enable the menu over empty space.
+function hasEditTarget(event) {
+    const target = event.composedPath()[0];
+    if (!(target instanceof Element)) return false;
+    if (target.isContentEditable) return true;
+    if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement &&
+        ['text','search','email','tel','url','password','number'].includes(target.type))) {
+        return !target.disabled && (!target.readOnly || target.selectionEnd > target.selectionStart);
+    }
+    const selection = target.getRootNode().getSelection?.() || document.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed || !selection.toString()) return false;
+    const range = selection.getRangeAt(0);
+    if (!range.intersectsNode(target)) return false;
+    if (!event.clientX && !event.clientY) return true; // keyboard context menu
+    return Array.from(range.getClientRects()).some(rect =>
+        event.clientX >= rect.left && event.clientX <= rect.right &&
+        event.clientY >= rect.top && event.clientY <= rect.bottom);
+}
+document.addEventListener('contextmenu', event => {
+    if (!hasEditTarget(event)) event.preventDefault();
+}, true);
+
 let hostApi;
 let copySequence = 0;
 const pendingCopies = new Map();

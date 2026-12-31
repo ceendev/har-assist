@@ -329,8 +329,12 @@ async function openSide(t, ui, kind) {
 test('context opens on the left, audit on the right, each side is reused and the original report is retained', async t => {
     const ui = await showLog(t);
     const bar = ui.query('.toolbar-controls');
-    assert.equal(bar.firstElementChild.textContent.trim(),'上下文');
-    assert.equal(bar.lastElementChild.textContent.trim(),'审计');
+    for (const [button,name,icon] of [[bar.firstElementChild,'上下文','symbol-variable'],[bar.lastElementChild,'审计','checklist']]) {
+        assert.equal(button.textContent.trim(),'');
+        assert.equal(button.title,name);
+        assert.equal(button.getAttribute('aria-label'),name);
+        assert.ok(button.querySelector('.codicon-' + icon + '[aria-hidden="true"]'));
+    }
     const left = await openSide(t, ui, 'context');
     assert.deepEqual(ui.host.commands,['workbench.action.newGroupLeft']);
     assert.match(left.query('.audit-context').textContent,/app.*currency.*CNY.*order.*unitPrice.*50/s);
@@ -341,14 +345,16 @@ test('context opens on the left, audit on the right, each side is reused and the
     assert.ok(ui.host.panels[1].revealed);
     const right = await openSide(t,ui,'audit');
     assert.deepEqual(ui.host.commands,['workbench.action.newGroupLeft','workbench.action.newGroupRight']);
-    assert.deepEqual(cells(right.query('.audit-panel'), '[role=tab]'),['报告','脚本']);
+    assert.deepEqual(cells(right.query('.audit-panel'), '.audit-tabs > [role=tab]'),['报告','脚本']);
     const report = right.query('.file-report');
     assert.match(report.textContent,/订单请求审计/);
     assert.equal(report.querySelectorAll('.audit-issue').length,6);
     assert.equal(report.querySelector('.audit-warnings'),null);
-    assert.deepEqual(cells(report,'.audit-stats strong').slice(0,5),['7','2','1','1','1']);
-    assert.deepEqual(JSON.parse(report.querySelector('.audit-original pre').textContent),sample()._audit);
-    right.click('[role=tab]:last-child');
+    assert.deepEqual(cells(report,'.field-summary .audit-stats strong'),['7','2','1','1','1']);
+    assert.equal(report.querySelector('.audit-original'),null);
+    right.click('[data-report-mode="raw"]');
+    assert.deepEqual(JSON.parse(report.querySelector('.report-raw pre').textContent),sample()._audit);
+    right.click('.audit-tabs > [role=tab]:last-child');
     assert.equal(report.hidden,true);
     assert.equal(right.query('.audit-scripts').hidden,false);
     assert.equal(right.query('.audit-scripts pre').textContent,sample()._script[0].source);
@@ -365,8 +371,9 @@ test('single file features open directly, with no unused sub-tabs, and partial o
     const ui = await showLog(t, { entries:[entry()], _script:log._script });
     assert.equal(ui.query('[data-audit-panel="context"]').hidden,true);
     const scripts = await openSide(t,ui,'audit');
-    assert.equal(scripts.query('[role=tab]'),null);
-    assert.ok(scripts.query('.audit-scripts'));
+    assert.equal(scripts.query('.audit-tabs'),null);
+    assert.equal(scripts.query('.report-modes'),null);
+    assert.deepEqual(cells(scripts.query('.audit-scripts'), '[role=tab]'), ['total']);
     ui.host.panels.at(-1).dispose();
     delete log._script;
     log._audit.summary.passed = 644;
@@ -375,7 +382,8 @@ test('single file features open directly, with no unused sub-tabs, and partial o
     const report = await openSide(t,ui,'audit');
     assert.equal(report.query('[role=tab]'),null);
     assert.match(report.query('.audit-warnings').textContent,/644.*7.*77/s);
-    assert.match(report.query('.audit-original').textContent,/644/);
+    report.click('[data-report-mode="raw"]');
+    assert.match(report.query('.report-raw pre').textContent,/644/);
     ui.host.panels.at(-1).dispose();
     log._audit.version = '8.1';
     ui.window.loadHAR(JSON.stringify({log}));
@@ -386,7 +394,10 @@ test('single file features open directly, with no unused sub-tabs, and partial o
     assert.match(ui.query('.request-panel .har-body-viewer').textContent,/amount/);
     const unsupported = await openSide(t,ui,'audit');
     assert.match(unsupported.query('.audit-warnings').textContent,/不支持.*8\.1/);
-    assert.ok(unsupported.query('.audit-original'));
+    assert.equal(unsupported.query('[data-report-mode="visual"]').disabled,true);
+    assert.equal(unsupported.query('[data-report-mode="raw"]').getAttribute('aria-pressed'),'true');
+    assert.equal(unsupported.query('.report-raw').hidden,false);
+    assert.deepEqual(JSON.parse(unsupported.query('.report-raw pre').textContent),log._audit);
     ui.window.loadHAR(JSON.stringify({log:{entries:[],_context:[]}}));
     assert.equal(ui.query('[data-audit-panel="context"]').hidden,false);
     assert.equal(ui.query('[data-audit-panel="audit"]').hidden,true);
@@ -622,4 +633,235 @@ test('an extension deeper than the lossless parser stack falls back to the origi
     assert.match(ui.window.rawViewers.request.getText(),/example.test|POST \/api/);
     ui.window.loadHAR('{"log":{"entries":[],"_context":[');
     assert.match(ui.query('.load-error').textContent,/not valid JSON/);
+});
+
+test('named script tabs keep independent selection, render scoped notes and show literal inert JavaScript', async t => {
+    const log = sample();
+    log._script.push(
+        { name:'normalize', description:'<b>单价 {{context.order.unitPrice}}</b>', source:'value => value.trim()' },
+        { name:'<em>raw</em>', source:'globalThis.ran = true;\nconst s = "</script><img src=x>";' }
+    );
+    const right = await openSide(t, await showLog(t,log), 'audit');
+    const panel = right.query('.audit-scripts');
+    const tabs = [...panel.querySelectorAll('[role=tab]')];
+    assert.deepEqual(tabs.map(t => t.textContent),log._script.map(s => s.name));
+    function selected(index) {
+        assert.deepEqual(tabs.map(t => t.tabIndex), tabs.map((_,i) => i === index ? 0 : -1));
+        assert.equal(tabs[index].getAttribute('aria-selected'),'true');
+        const active = panel.querySelectorAll('[role=tabpanel]:not([hidden])');
+        assert.equal(active.length,1);
+        assert.equal(active[0].id,tabs[index].getAttribute('aria-controls'));
+        assert.equal(active[0].getAttribute('aria-labelledby'),tabs[index].id);
+        assert.equal(active[0].querySelector('pre').textContent,log._script[index].source);
+        return active[0];
+    }
+    right.click('.audit-tabs [role=tab]:last-child');
+    selected(0);
+    const key = k => right.window.document.activeElement.dispatchEvent(new right.window.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+    tabs[0].focus();
+    key('ArrowLeft');
+    selected(2);
+    assert.equal(panel.querySelector('img, script, .script-tabs em'),null);
+    assert.equal(right.window.ran,undefined);
+    key('Home'); selected(0);
+    key('End'); selected(2);
+    key('ArrowRight'); selected(0);
+    tabs[1].click();
+    assert.equal(richRoot(selected(1).querySelector('.audit-note')).querySelector('b').textContent,'单价 50');
+    right.click('.audit-tabs [role=tab]:first-child');
+    right.click('.audit-tabs [role=tab]:last-child');
+    selected(1);
+});
+
+test('report modes share the top bar, show only the chosen view and retain filters, details and literal JSON', async t => {
+    const log = sample();
+    log._audit.description = '<b>示例</b><script>window.injected = true</script>';
+    const page = await openSide(t,await showLog(t,log),'audit');
+    const bar = page.query('.audit-navigation');
+    const modes = bar.querySelector('.report-modes');
+    assert.equal(modes.getAttribute('aria-label'),'报告视图模式');
+    assert.deepEqual(cells(modes,'button'),['可视报告','原始报告']);
+    const [visual,raw] = modes.children;
+    const view = page.query('.report-visual'), json = page.query('.report-raw');
+    assert.equal(page.query('.file-report .audit-original'),null);
+    assert.equal(json.querySelector('pre'),null);
+    function active(isRaw) {
+        assert.equal(visual.getAttribute('aria-pressed'),String(!isRaw));
+        assert.equal(raw.getAttribute('aria-pressed'),String(isRaw));
+        assert.equal(view.hidden,isRaw);
+        assert.equal(json.hidden,!isRaw);
+        assert.equal(modes.hidden,false);
+    }
+    active(false);
+    page.click('[data-issue-filter="failed"]');
+    page.click('.issue-toggle');
+    view.scrollTop = 100;
+    raw.click();
+    active(true);
+    const source = json.querySelector('pre');
+    assert.deepEqual(JSON.parse(source.textContent),log._audit);
+    assert.equal(source.querySelector('b,script'),null);
+    assert.equal(page.window.injected,undefined);
+    page.click('.audit-tabs [role=tab]:last-child');
+    assert.equal(modes.hidden,true);
+    page.click('.audit-tabs [role=tab]:first-child');
+    active(true);
+    visual.click();
+    active(false);
+    assert.equal(view.scrollTop,100);
+    assert.equal(view.querySelectorAll('.audit-issue:not([hidden])').length,2);
+    assert.equal(view.querySelector('.issue-detail').hidden,false);
+    raw.click();
+    assert.equal(json.querySelector('pre'),source);
+});
+
+test('report separates field verdicts from audit coverage and exposes filtered issue details', async t => {
+    const log = sample();
+    const page = await openSide(t,await showLog(t,log),'audit');
+    const report = page.query('.file-report');
+    assert.equal(report.querySelector('h2').textContent,log._audit.name);
+    assert.match(report.querySelector('.report-meta').textContent,/audit-example-001.*Example audit writer.*12:00:00.*12:00:03/s);
+    assert.deepEqual(cells(report,'h3'),['请求审计','请求统计','字段统计','问题清单']);
+    assert.deepEqual(cells(report,'.coverage-label'),['总请求','提供审计','未提供审计']);
+    assert.deepEqual(cells(report,'.request-coverage strong'),['3','2','1']);
+    assert.deepEqual(cells(report,'.request-summary .audit-stats strong'),['0','0','1','0','0']);
+    const rows = () => [...report.querySelectorAll('.audit-issue:not([hidden])')];
+    assert.equal(rows().length,6);
+    assert.match(rows()[0].textContent,/queryString.*tag/);
+    const amount = rows().find(row => row.textContent.includes('body.order.amount'));
+    assert.ok(amount);
+    assert.match(amount.textContent,/复合字段/);
+    assert.match(amount.textContent,/#1/);
+    const toggle = amount.querySelector('[aria-expanded]');
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    toggle.click();
+    const detail = page.window.document.getElementById(toggle.getAttribute('aria-controls'));
+    assert.equal(detail.hidden,false);
+    assert.match(detail.textContent,/req-101/);
+    assert.match(detail.textContent,/\/_audit\/postData\/0\/children\/2/);
+    assert.deepEqual(cells(detail,'.issue-value code'),['90','100']);
+    assert.match(detail.textContent,/金额与预期相差 10/);
+    for (const [filter,n] of [['failed',2],['unaudited',2],['unauditable',1],['error',1],['all',6]]) {
+        const b = report.querySelector('[data-issue-filter="'+filter+'"]');
+        b.click();
+        assert.equal(b.getAttribute('aria-pressed'),'true');
+        assert.equal(rows().length,n);
+        assert.ok(rows().every(row=>filter==='all'||row.dataset.status===filter));
+    }
+    assert.equal(detail.hidden,false);
+    assert.equal(report.querySelector('.report-raw pre'),null);
+});
+
+test('only matching issue paths and request contexts merge, each occurrence keeps its own details', async t => {
+    const log = sample();
+    const first = log.entries[0];
+    const duplicate = structuredClone(first);
+    duplicate.request._audit.id = 'req-104';
+    duplicate.request._audit.postData[0].children[2].value = 82;
+    duplicate.request._audit.postData[0].children[2].information = '<b>另一笔 {{field.value}}</b>';
+    const version = structuredClone(first);
+    version.request._audit.id = 'req-105';
+    version.request._audit.platformVersion = '2.0';
+    log.entries.push(duplicate,version);
+    for (const group of ['failed','unaudited','unauditable','errors']) {
+        const hits = log._audit[group].filter(x=>x.requestId==='req-101');
+        for(const id of ['req-104','req-105']) log._audit[group].push(...hits.map(x=>({...x,requestId:id})));
+    }
+    for (const key of Object.keys(log._audit.summary)) log._audit.summary[key] *= 3;
+    log._audit.summary.requests = 5;
+    const page = await openSide(t,await showLog(t,log),'audit');
+    const report = page.query('.file-report');
+    assert.equal(report.querySelector('.audit-warnings'),null);
+    const rows = [...report.querySelectorAll('.audit-issue')];
+    assert.equal(rows.length,11);
+    assert.match(report.querySelector('.issue-counts').textContent,/11.*16/);
+    const amounts = rows.filter(x=>x.textContent.includes('body.order.amount'));
+    assert.equal(amounts.length,2);
+    assert.deepEqual(cells(amounts[0],'.issue-id'),['#1','#4']);
+    amounts[0].querySelector('[aria-expanded]').click();
+    assert.deepEqual(cells(amounts[0],'.issue-value code'),['90','100','82','100']);
+    const note = amounts[0].querySelectorAll('.audit-note')[1];
+    assert.equal(richRoot(note).querySelector('b').textContent,'另一笔 82');
+    assert.deepEqual(cells(amounts[1],'.issue-id'),['#5']);
+});
+
+test('missing references, file errors, empty lists and damaged scripts still expose their original data', async t => {
+    const log = sample();
+    log._audit.errors.push({code:'OFFLINE',information:'文件分析中断'});
+    log._audit.failed[0].pointer='/headers/99/_audit';
+    log._script.push(null,{name:'total',source:'() => 17'});
+    const page=await openSide(t,await showLog(t,log),'audit');
+    assert.match(page.query('.audit-warnings').textContent,/无效引用/);
+    assert.equal(page.window.document.querySelectorAll('.audit-issue').length,7);
+    const fileIssue = page.query('.audit-issue[data-level="file"]');
+    assert.match(fileIssue.textContent,/文件.*OFFLINE/);
+    fileIssue.querySelector('[aria-expanded]').click();
+    assert.match(fileIssue.textContent,/文件分析中断/);
+    const invalid = page.query('.audit-issue[data-level="unresolved"]');
+    assert.match(invalid.textContent,/无法定位/);
+    assert.equal(invalid.querySelector('.issue-id'),null);
+    invalid.querySelector('[aria-expanded]').click();
+    assert.match(invalid.textContent,/headers\/99/);
+    assert.ok(page.query('.audit-scripts .audit-original'));
+    assert.equal(page.query('.script-tabs').querySelectorAll('[role=tab]').length,2);
+    assert.equal(page.window.document.querySelectorAll('.script-tabs em').length,0);
+
+    const empty = sample();
+    empty.entries = [];
+    empty._script = [];
+    for (const k of Object.keys(empty._audit.summary)) empty._audit.summary[k] = 0;
+    for (const k of ['failed','unaudited','unauditable','errors']) empty._audit[k] = [];
+    const emptyPage = await openSide(t,await showLog(t,empty),'audit');
+    assert.match(emptyPage.query('.file-report').textContent,/暂无待办/);
+    assert.equal(emptyPage.query('.audit-issue'),null);
+    assert.deepEqual(cells(emptyPage.query('.file-report'),'.request-coverage strong'),['0','0','0']);
+    assert.match(emptyPage.query('.audit-scripts').textContent,/没有可展示的脚本/);
+});
+
+test('context menus keep usable selection and edit actions and skip unrelated empty space across WebViews', async t => {
+    const ui = await showLog(t);
+    function permits(panel,target,x = 0) {
+        return target.dispatchEvent(new panel.window.MouseEvent('contextmenu', {
+            bubbles:true, cancelable:true, composed:true, clientX:x, clientY:x
+        }));
+    }
+    function check(panel, selector, blank) {
+        const target = panel.query(selector);
+        assert.equal(permits(panel,target),false);
+        const range = panel.window.document.createRange();
+        range.selectNodeContents(target);
+        range.getClientRects = () => [{left:5,right:44,top:5,bottom:22}];
+        const selection = panel.window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        assert.ok(selection.toString());
+        assert.equal(permits(panel,target,12),true);
+        assert.equal(permits(panel,target,120),false);
+        assert.equal(permits(panel,panel.query(blank),12),false);
+        assert.equal(permits(panel,target),true);
+        selection.removeAllRanges();
+        assert.equal(permits(panel,panel.query(blank)),false);
+    }
+    const search = ui.query('.search');
+    assert.equal(permits(ui,search),true);
+    search.value = 'sample';
+    search.readOnly = true;
+    search.setSelectionRange(0,0);
+    assert.equal(permits(ui,search),false);
+    search.setSelectionRange(0,3);
+    assert.equal(permits(ui,search),true);
+    ui.click('.request-items [index="2"]',true);
+    ui.click('.request-panel .tab[name="主机"]');
+    check(ui,'.request-host .data-row:not(.data-table-header) .data-value','.request-items');
+    const context = await openSide(t,ui,'context');
+    check(context,'.context-row code','summary');
+    const audit = await openSide(t,ui,'audit');
+    check(audit,'.issue-path','.report-title');
+    audit.click('.audit-tabs [role=tab]:last-child');
+    check(audit,'.script-source pre','.script-tabs');
+    ui.click('.response-panel .tab[name="响应体"]');
+    ui.click('.response-panel .har-body-viewer .body-viewer-tools',true);
+    await Promise.all(ui.pending);
+    const body = await openDOM(t,ui.host.panels.at(-1));
+    check(body,'.cm-line','.body-viewer-tools');
 });

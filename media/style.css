@@ -959,7 +959,6 @@ body {
 @media (max-width: 360px) {
     .has-platforms .toolbar-controls { column-gap: 4px; padding-inline: 4px; }
     .has-platforms .toolbar-select select { padding-inline: 0; }
-    .has-platforms .toolbar-controls [data-audit-panel] { padding-inline: 3px; }
     .platform-toggle { gap: 0; padding-inline: 3px; }
 }
 
