@@ -22,7 +22,8 @@ and interactive checks.
 - Open `.har` files directly with a first-class VS Code custom editor.
 - Filter by domain, application, protocol, method, content type, status, or text.
   Choose the search scope and match mode inside the search box. Audited captures
-  can also be filtered by multiple platforms and versions at once.
+  can also be filtered by multiple platforms and versions at once. Choose
+  **全部域名**, **全部应用** or **全部平台** to reset only that filter.
 - Drag the Inspector divider until only the ID column remains. The badge beside
   the URL shows the same request number, even after filtering. Drag back to see
   the other columns and scroll horizontally to read complete URLs.
@@ -109,7 +110,9 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 
 ### 按平台和版本筛选
 
-从 0.1.33 起，只要一条请求的 `request._audit.platform` 是非空字符串，「应用程序」后就会出现「平台」。下拉框按整个文件统计各平台和版本的请求数。勾选平台可查看它的所有版本，也可在多个平台下分别勾选多个版本。各勾选项取并集，再与域名、应用程序、快捷过滤和搜索条件取交集。「清除筛选」只清除平台选择。
+只要有一条请求的 `request._audit.platform` 是非空字符串，应用下拉框后就会出现平台筛选。三个下拉框的首项分别为「全部域名」「全部应用」「全部平台」。选择「全部平台」会清除平台和版本限制，保留其他筛选条件。
+
+平台菜单按整个文件统计各平台和版本的请求数。勾选平台可查看它的所有版本，也可在多个平台下分别勾选多个版本。各勾选项取并集，再与域名、应用程序、快捷过滤和搜索条件取交集。
 
 - `platform` 和 `platformVersion` 使用字符串，比较时去除两端空白。平台为空时，版本也按空处理。这类记录不计入平台统计，清除平台筛选后可见。
 - 平台有效时，缺失或留空的 `platformVersion` 合并为 `""`，在该平台内匹配任意版本。例如选中 `Demo / 1.0`，会命中[示例文件](docs/examples/har-audit-1.0.har)中的第 1 条（`1.0`）和第 2 条（未指定版本）。其他平台即使也有 `1.0`，也需要单独勾选。

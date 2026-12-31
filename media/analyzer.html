@@ -1,28 +1,25 @@
 <div class="toolbar">
     <div class="toolbar-controls">
         <button type="button" data-audit-panel="context" title="在左侧打开上下文" hidden>上下文</button>
-        <label class="toolbar-select">
-            <span>域名</span>
+        <div class="toolbar-select">
             <select class="domain-filter" aria-label="域名过滤">
-                <option value="">全部</option>
+                <option value="">全部域名</option>
             </select>
-        </label>
-        <label class="toolbar-select">
-            <span>应用程序</span>
+        </div>
+        <div class="toolbar-select">
             <select class="application-filter" aria-label="应用程序过滤">
-                <option value="">全部</option>
+                <option value="">全部应用</option>
             </select>
-        </label>
+        </div>
         <div class="toolbar-select platform-filter" hidden>
-            <span>平台</span>
             <button class="platform-toggle" type="button" aria-expanded="false" aria-controls="platform-options">
-                <span class="platform-summary">全部</span>
+                <span class="platform-summary">全部平台</span>
                 <span class="codicon codicon-chevron-down" aria-hidden="true"></span>
             </button>
             <div class="platform-menu" id="platform-options" role="group" aria-label="平台和版本" hidden>
                 <div class="platform-heading">
+                    <button class="platform-reset" type="button" aria-pressed="true"><span class="codicon codicon-check" aria-hidden="true"></span>全部平台</button>
                     <strong class="platform-stats"></strong>
-                    <button class="platform-reset" type="button">清除筛选</button>
                 </div>
                 <div class="platform-options"></div>
             </div>

@@ -991,12 +991,17 @@ function populateFilterOptions(entries) {
         }
     }
 
-    var domainSelect = $(".domain-filter").empty().append($("<option>").attr("value", "").text("全部"));
+    // Keep each filter's own first option when switching captures.
+    $(".domain-filter, .application-filter").each(function () {
+        this.options.length = 1;
+        this.selectedIndex = 0;
+    });
+    var domainSelect = $(".domain-filter");
     Object.keys(domains).sort().forEach(function (domain) {
         domainSelect.append($("<option>").attr("value", domain).text(domain));
     });
 
-    var applicationSelect = $(".application-filter").empty().append($("<option>").attr("value", "").text("全部"));
+    var applicationSelect = $(".application-filter");
     Object.keys(applications).sort(function (left, right) {
         return applications[left].localeCompare(applications[right]);
     }).forEach(function (key) {

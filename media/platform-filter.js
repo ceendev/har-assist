@@ -74,11 +74,11 @@ function setupPlatformFilter(requests, onChange) {
     function updateSummary() {
         const labels = Array.from(selected, ([name, versions]) =>
             versions.size ? name + ' · ' + Array.from(versions).join('、') : name);
-        summary.textContent = labels.length > 1 ? '已选 ' + labels.length + ' 个平台' : labels[0] || '全部';
-        toggle.title = '平台 · ' + (labels.join('，') || '全部');
+        summary.textContent = labels.length > 1 ? '已选 ' + labels.length + ' 个平台' : labels[0] || '全部平台';
+        toggle.title = labels.length ? '平台 · ' + labels.join('，') : '全部平台';
         toggle.setAttribute('aria-label', toggle.title);
         toggle.classList.toggle('selected', selected.size > 0);
-        reset.disabled = !selected.size;
+        reset.setAttribute('aria-pressed', String(!selected.size));
     }
     reset.onclick = () => {
         selected.clear();

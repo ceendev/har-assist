@@ -2,6 +2,13 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.35
+
+- Move the domain, application and platform labels into the first options
+  (**全部域名**, **全部应用**, **全部平台**) to leave more room for search.
+- Choose **全部平台** at the top of the platform menu to clear platform and
+  version selections while keeping the other filters in place.
+
 ## 0.1.34
 
 - Double-click the mode bar in either Raw view, the request body or the

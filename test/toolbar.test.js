@@ -178,6 +178,37 @@ test('same-group filters use OR and different groups use AND', async t => {
 	assert.deepEqual(ui.visible(), [0,1,2,3,4]);
 });
 
+test('domain and application filters name their reset options before load and after replacing a capture', async t => {
+	const check = root => {
+		const toolbar = root.querySelector('.toolbar-controls');
+		for (const [selector, name, reset] of [
+			['.domain-filter', '域名', '全部域名'],
+			['.application-filter', '应用程序', '全部应用']
+		]) {
+			const select = toolbar.querySelector(selector);
+			assert.equal(select.getAttribute('aria-label'), name + '过滤');
+			assert.equal(select.options[0].textContent, reset);
+			assert.equal(select.options[0].value, '');
+			assert.equal(select.selectedIndex, 0);
+			assert.equal(Array.from(select.options).filter(option => option.value === '').length, 1);
+			assert.ok(!Array.from(toolbar.querySelectorAll('span')).some(span => span.textContent === name));
+		}
+	};
+	check(JSDOM.fragment(markup));
+	const ui = await createToolbar(t, [entry({ app: {id:'app.a', name:'App A'} }), entry()]);
+	check(ui.window.document);
+	ui.select('.domain-filter', 'api.example.test');
+	ui.select('.application-filter', 'app.a');
+	assert.deepEqual(ui.visible(), [0]);
+	ui.window.loadHAR(JSON.stringify({log: {entries: [entry({url:'https://other.test/'})]}}));
+	check(ui.window.document);
+	assert.deepEqual(ui.visible(), [0]);
+	assert.deepEqual(Array.from(ui.window.document.querySelector('.domain-filter').options, o => o.value), ['', 'other.test']);
+	assert.deepEqual(Array.from(ui.window.document.querySelector('.application-filter').options, o => o.value), ['', '__none__']);
+	ui.window.loadHAR(JSON.stringify({log: {entries: []}}));
+	check(ui.window.document);
+});
+
 test('domain, application, search, quick filters and resets compose', async t => {
 	const ui = await createToolbar(t, [
 		entry({app:{id:'app.a',name:'App A'}}),

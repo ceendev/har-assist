@@ -102,9 +102,8 @@ body {
 .toolbar-select {
     display: flex;
     align-items: center;
-    gap: 6px;
-    flex: 0 1 220px;
-    min-width: 130px;
+    flex: 0 1 180px;
+    min-width: 104px;
     color: var(--vscode-descriptionForeground);
     font-size: 12px;
     white-space: nowrap;
@@ -141,7 +140,7 @@ body {
 
 .platform-filter {
     position: relative;
-    flex-basis: 185px;
+    flex-basis: 155px;
 }
 
 .platform-filter[hidden] { display: none; }
@@ -197,8 +196,15 @@ body {
     padding: 2px;
     font-size: inherit;
 }
-.platform-menu .platform-reset { color: var(--vscode-textLink-foreground); }
-.platform-reset:disabled { opacity: 0.55; cursor: default; }
+.platform-menu .platform-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    color: var(--vscode-textLink-foreground);
+}
+.platform-reset[aria-pressed="false"] .codicon { visibility: hidden; }
+.platform-reset:hover { background: var(--vscode-list-hoverBackground, #8882); }
 .platform-options {
     max-height: min(380px, 100vh - 120px);
     overflow: auto;
@@ -910,10 +916,11 @@ body {
 }
 
 @media (max-width: 850px) {
-    :root {
-        --toolbar-height: 136px;
-        --inspector-width: 58%;
-    }
+    :root { --inspector-width: 58%; }
+}
+
+@media (max-width: 770px) {
+    :root { --toolbar-height: 136px; }
 
     .quick-filters {
         height: 40px;
@@ -945,12 +952,9 @@ body {
 @media (max-width: 575px) {
     .toolbar-controls { padding-inline: 8px; }
     .toolbar-select { flex-basis: calc(50% - 46px); }
-    .toolbar-select > span { display: none; }
-    .platform-toggle:not(.selected) .platform-summary { display: none; }
-    .platform-toggle:not(.selected)::before { content: '平台'; }
 }
 
-@media (max-width: 1040px) {
+@media (max-width: 930px) {
     :root.has-platforms { --toolbar-height: 136px; }
     .has-platforms .toolbar-controls { height: 96px; flex-wrap: wrap; align-content: center; }
     .has-platforms .toolbar-select { flex: 1 1 calc((100% - 88px) / 3); min-width: 0; }
@@ -967,6 +971,13 @@ body {
     .toolbar .search-box .codicon-search { display: none; }
     .toolbar .search-box select { flex: 1 1 calc(50% - 4px); margin-left: 2px; }
     .search-box input.search { flex: 1 1 calc(100% - 68px); box-sizing: border-box; height: 30px; }
+}
+
+@media (max-width: 360px) {
+    .has-platforms .toolbar-controls { column-gap: 4px; padding-inline: 4px; }
+    .has-platforms .toolbar-select select { padding-inline: 0; }
+    .has-platforms .toolbar-controls [data-audit-panel] { padding-inline: 3px; }
+    .platform-toggle { gap: 0; padding-inline: 3px; }
 }
 
 .request-item {
