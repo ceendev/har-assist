@@ -31,6 +31,113 @@ async function showLog(t, log = sample(), host = createHost()) {
 }
 
 const labels = ['名称','值','预期值','归属','描述','输入','算法','补充信息','审计结果'];
+function platformEntry(id, platform, platformVersion) {
+    const item = entry('', '');
+    item.request._audit = { id, name:id, platform, platformVersion };
+    return item;
+}
+
+test('platform filter needs just one named request, drops orphan versions and resets on reload', async t => {
+    const orphan = platformEntry('orphan', undefined, 'only-version');
+    const plain = entry('', '');
+    const ui = await showLog(t, {entries:[plain, orphan, platformEntry('blank', '  ', 'bad')]});
+    const filter = ui.query('.platform-filter');
+    assert.equal(filter.hidden, true);
+    ui.click('.request-items [index="1"] .request-report button');
+    assert.doesNotMatch(ui.query('.audit-dialog .audit-meta').textContent, /only-version/);
+    ui.click('.audit-close');
+    const log = { entries:[platformEntry('one', ' Demo ')] };
+    ui.window.loadHAR(JSON.stringify({log}));
+    assert.equal(filter.hidden, false);
+    assert.equal(filter.previousElementSibling.querySelector('select').className, 'application-filter');
+    ui.click('.platform-toggle');
+    assert.equal(ui.query('.platform-menu').hidden, false);
+    assert.deepEqual(cells(filter, '.platform-name'), ['Demo']);
+    assert.match(filter.textContent, /未指定版本/);
+    ui.click('.platform-choice');
+    assert.deepEqual(Array.from(ui.window.visibleIndicies), [0]);
+    ui.window.loadHAR(JSON.stringify({log:{ entries:[orphan, plain] }}));
+    assert.equal(filter.hidden, true);
+    assert.equal(ui.query('.platform-menu').hidden, true);
+    assert.deepEqual(Array.from(ui.window.visibleIndicies), [0,1]);
+    ui.window.loadHAR(JSON.stringify({log:{ entries:[platformEntry('named', 'Next', '1.0'), plain] }}));
+    assert.equal(ui.query('.platform-summary').textContent, '全部');
+    assert.deepEqual(cells(filter, '.platform-name'), ['Next']);
+    assert.equal(ui.query('.platform-choice').checked, false);
+    assert.deepEqual(Array.from(ui.window.visibleIndicies), [0,1]);
+});
+
+test('multi-select keeps versions scoped to each platform, counts empty versions once and intersects other filters', async t => {
+    const entries = [
+        platformEntry('a', 'A', '1.0'), platformEntry('b', 'A', '2.0'), platformEntry('c', 'A', '10.0'),
+        platformEntry('d', 'A'), platformEntry('e', 'A', ''), platformEntry('f', 'A', '1.0'),
+        platformEntry('g', 'B', '1.0'), platformEntry('h', 'B', '2.0'), platformEntry('i', 'B', '  '),
+        platformEntry('j', undefined, '1.0'), entry('', '')
+    ];
+    entries[3]._app = entries[7]._app = {id:'app.one', name:'One'};
+    entries[7].request.method = 'GET';
+    const original = JSON.stringify(entries);
+    const ui = await showLog(t, {entries});
+    const visible = () => Array.from(ui.window.visibleIndicies);
+    const group = p => ui.query('.platform-group[data-platform="' + p + '"]');
+    const platform = p => group(p).querySelector('.platform-choice');
+    const version = (p,v) => group(p).querySelector('.platform-version[value="' + v + '"]');
+    ui.click('.request-items [index="10"]', true);
+    ui.click('.platform-toggle');
+    assert.deepEqual(cells(ui.query('.platform-menu'), '.platform-name'), ['A','B']);
+    assert.deepEqual(cells(group('A'), '.platform-count'), ['6','2','1','1','2']);
+    assert.deepEqual(cells(group('A'), '.platform-version-name'), ['1.0','2.0','10.0']);
+    assert.equal(group('A').querySelectorAll('.platform-unspecified').length, 1);
+    version('A', '1.0').click();
+    assert.deepEqual(visible(), [0,3,4,5]);
+    assert.equal(ui.window.selectedIndex, -1);
+    assert.equal(platform('A').indeterminate, true);
+    assert.equal(ui.query('.platform-menu').hidden, false);
+    version('A', '10.0').click();
+    version('B', '2.0').click();
+    assert.deepEqual(visible(), [0,2,3,4,5,7,8]);
+    platform('A').click();
+    assert.deepEqual(visible(), [0,1,2,3,4,5,7,8]);
+    assert.equal(version('A','2.0').checked, true);
+    assert.equal(platform('A').indeterminate, false);
+    ui.query('.application-filter').value = 'app.one';
+    ui.query('.application-filter').dispatchEvent(new ui.window.Event('change', {bubbles:true}));
+    assert.deepEqual(visible(), [3,7]);
+    ui.click('.quick-filter[data-filter="GET"]');
+    assert.deepEqual(visible(), [7]);
+    assert.equal(ui.query('.platform-menu').hidden, true);
+    ui.click('.quick-filter[data-filter="all"]');
+    assert.deepEqual(visible(), [3,7]);
+    ui.query('.application-filter').value = '';
+    ui.query('.application-filter').dispatchEvent(new ui.window.Event('change', {bubbles:true}));
+    assert.deepEqual(visible(), [0,1,2,3,4,5,7,8]);
+    ui.click('.platform-toggle');
+    platform('B').click();
+    assert.deepEqual(visible(), [0,1,2,3,4,5,6,7,8]);
+    platform('A').click();
+    assert.deepEqual(visible(), [6,7,8]);
+    ui.click('.platform-reset');
+    assert.deepEqual(visible(), entries.map((_,i) => i));
+    assert.equal(ui.query('.platform-summary').textContent, '全部');
+    assert.equal(JSON.stringify(ui.window.har.log.entries), original);
+});
+
+test('platform and version labels are literal and the menu supports keyboard dismissal', async t => {
+    const entries = [platformEntry('a', '<i>test</i>', '<img src=x>'), platformEntry('b', '__proto__', '1')];
+    const ui = await showLog(t, {entries});
+    ui.click('.platform-toggle');
+    const menu = ui.query('.platform-menu');
+    assert.equal(menu.querySelector('i, img'), null);
+    assert.ok(menu.textContent.includes('<img src=x>'));
+    ui.query('.platform-group[data-platform="__proto__"] .platform-choice').click();
+    assert.deepEqual(Array.from(ui.window.visibleIndicies), [1]);
+    menu.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key:'Escape', bubbles:true }));
+    assert.equal(menu.hidden, true);
+    assert.equal(ui.query('.platform-toggle').getAttribute('aria-expanded'), 'false');
+    assert.equal(ui.window.document.activeElement, ui.query('.platform-toggle'));
+    assert.deepEqual(Array.from(ui.window.visibleIndicies), [1]);
+});
+
 test('audited URL, header and parameter trees show nine direct columns and preserve repeated values', async t => {
     const ui = await showLog(t);
     ui.click('.request-items [index="0"]', true);
@@ -103,6 +210,31 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
     }
     ui.click('.request-items [index="1"]');
     assert.equal(ui.query('[data-body-mode="audit"]'),null);
+});
+
+test('audit rows keep root paths and otherwise empty body tabs available on either side', async t => {
+    const plain = entry('', ''), audited = entry('', '');
+    plain.request.url = audited.request.url = 'https://example.test/';
+    delete audited.request.postData;
+    audited.request._audit = { id:'root', name:'Root', url:{ path:{value:'/', status:'passed'} },
+        postData:[{name:'input', status:'unauditable'}] };
+    audited.response._audit = { content:[{name:'output', status:'passed'}] };
+    const ui = await showLog(t, {entries:[plain, audited]});
+    ui.click('.request-items [index="0"]', true);
+    const absent = () => assert.equal(ui.query('.tab[name="路径"], .tab[name="请求体"], .tab[name="响应体"]'), null);
+    absent();
+    ui.click('.request-items [index="1"]');
+    ui.click('.request-panel .tab[name="路径"]');
+    assert.equal(ui.query('.request-path .inspector-section').hidden, false);
+    assert.deepEqual(cells(ui.query('.request-path'), 'td:nth-child(2)'), ['/']);
+    for (const [source, name] of [['request','请求体'], ['response','响应体']]) {
+        ui.click('.' + source + '-panel .tab[name="' + name + '"]');
+        assert.deepEqual(cells(ui.query('.' + source + '-panel .page.show'), '[data-body-mode]'), ['审计']);
+    }
+    ui.click('.request-items [index="0"]');
+    absent();
+    assert.ok(ui.query('.request-panel .request-overview.show'));
+    assert.ok(ui.window.rawViewers.response);
 });
 
 test('a form without raw text still has an audited body and retains original params', async t => {

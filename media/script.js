@@ -3,6 +3,7 @@ var reqs = [];
 var selectedReq;
 var selectedAudit = {};
 var auditFile;
+var matchesPlatform;
 var selectedIndex = -1;
 var visibleIndicies = [];
 
@@ -103,7 +104,7 @@ function getContentGroup(mimeType) {
 
 function getRequestDomain(url) {
     try {
-        return new URL(url).host;
+        return new URL(String(url || "").startsWith("//") ? "https:" + url : url).host;
     } catch (error) {
         var endpointMatch = /^[^:]*:\/\/([^/]+)/.exec(url || "");
         return endpointMatch ? endpointMatch[1] : "";
@@ -153,9 +154,14 @@ function getHeaderSearchValues(headers) {
     return values;
 }
 
+function readComment(value) {
+    return typeof value == "string" && value.trim() ? value : "";
+}
+
 function createSearchValues(reqItem, entity, responseBody) {
     var request = reqItem.request;
     var response = reqItem.response;
+    var notes = Object.values(entity.comments).filter(Boolean);
     var postData = request.postData || {};
     var requestValues = [entity.fullURL, entity.method, entity.rawRequest, postData.mimeType || ""]
         .concat(getHeaderSearchValues(request.headers), getHeaderSearchValues(request.cookies),
@@ -184,10 +190,10 @@ function createSearchValues(reqItem, entity, responseBody) {
         client: [reqItem.clientIPAddress || ""],
         highlight: [],
         interceptor: [],
-        notes: [],
+        notes: notes,
         console: [],
         response: responseValues,
-        all: requestValues.concat(responseValues, entity.domain, entity.applicationLabel,
+        all: requestValues.concat(responseValues, notes, entity.domain, entity.applicationLabel,
             entity.application == "__none__" ? "" : entity.application)
     };
 }
@@ -444,7 +450,7 @@ function runSearch() {
             $(this).hide();
             return;
         }
-        if (!matchesFilterGroups(filterValues, activeFilters)) {
+        if ((matchesPlatform && !matchesPlatform(i)) || !matchesFilterGroups(filterValues, activeFilters)) {
             $(this).hide();
             return;
         }
@@ -909,7 +915,7 @@ function setupDataTableColumnResizers() {
         return;
     }
     document.querySelectorAll("[data-table], [data-overview-table]").forEach(function (table) {
-        if (table.classList.contains("with-audit")) return;
+        if (table.classList.contains("with-audit") || table.parentElement.hidden) return;
         var resizer = document.createElement("div");
         resizer.className = "data-table-column-resizer";
         resizer.setAttribute("role", "separator");
@@ -999,25 +1005,47 @@ function populateFilterOptions(entries) {
     }
 }
 
+// Build the tab list after rendering. A page can contain several independent
+// sections (query and form rows, or entry and request comments).
+function refreshInspectorTabs() {
+    document.querySelectorAll(".inspector-panel").forEach(function (panel) {
+        var group = panel.querySelector(".tab-group");
+        var pages = Array.from(panel.querySelectorAll(".inspector-panel-content > .page:not([disabled])"));
+        var available = pages.filter(function (page) {
+            return !page.querySelector(":scope > .inspector-section") ||
+                page.querySelector(":scope > .inspector-section:not([hidden])");
+        });
+        function activate(current) {
+            pages.forEach(function (page) {
+                page.classList.toggle("show", page === current);
+                page.inert = page !== current;
+            });
+            for (var tab of group.children) {
+                var active = tab.name === current.getAttribute("name");
+                tab.classList.toggle("selected", active);
+                tab.setAttribute("aria-pressed", active);
+            }
+            group.querySelector(".selected")?.scrollIntoView({block:"nearest", inline:"nearest"});
+        }
+        group.replaceChildren(...available.map(function (page) {
+            var tab = document.createElement("button");
+            tab.type = "button";
+            tab.name = tab.textContent = page.getAttribute("name");
+            tab.className = "tab";
+            tab.onclick = function () {
+                activate(page);
+                renderRawViews();
+            };
+            return tab;
+        }));
+        activate(available.find(page => page.classList.contains("show")) || available[0]);
+    });
+}
+
 function setupGUI() {
     $(".inspector-panel").each(function () {
-        var panel = $(this);
-        var tabGroup = panel.find(".tab-group");
-        tabGroup.html("");
-        panel.find(".page:not([disabled])").each(function () {
-            tabGroup.append("<div class='tab' name='" + $(this).attr("name") + "'>" + $(this).attr("name") + "</div>");
-        });
-        tabGroup.find(".tab").first().addClass("selected");
-        panel.find(".page").removeClass("show").first().addClass("show");
-    });
-
-    $(".tab").off().on("click", function () {
-        var panel = $(this).closest(".inspector-panel");
-        panel.find(".tab").removeClass("selected");
-        $(this).addClass("selected");
-        panel.find(".page").removeClass("show");
-        panel.find(".page[name='" + $(this).attr("name") + "']").addClass("show");
-        renderRawViews();
+        $(this).find(".tab-group").empty();
+        $(this).find(".page").removeClass("show").first().addClass("show");
     });
 
     $(".inspector-panel-toggle").off().on("click", function () {
@@ -1120,7 +1148,9 @@ function selectReq(index) {
     if (urlScroller) {
         urlScroller.scrollLeft = 0;
     }
-    renderRawViews();
+    $(".inspector-comment").each(function () {
+        this.parentElement.hidden = !this.textContent;
+    });
     $("*[data][round]").each(function () {
         $(this).text(round(getNested($(this).attr("data")), $(this).attr("round")));
     });
@@ -1131,41 +1161,35 @@ function selectReq(index) {
     $("*[data-table]").each(function () {
         var fields = selectedAudit[this.dataset.table];
         if (fields && fields.length) {
+            this.parentElement.hidden = false;
             this.parentElement.classList.add("has-audit-table");
             this.classList.add("with-audit");
             window.HarAudit.renderTable(this, fields, { file: auditFile, entry: selectedReq.obj });
             return;
         }
-        var table = getNested($(this).attr("data-table"));
+        var table = getNested(this.dataset.table);
+        // A multipart file can have a fileName but no inline value in HAR 1.2.
+        var form = this.dataset.table === "obj.request.postData.params";
+        var rows = Array.isArray(table) ? table.filter(row => row?.value !== undefined || (form && row?.fileName)) : [];
+        this.parentElement.hidden = !rows.length;
+        if (!rows.length) return;
         if ($(this).attr("data-key-label")) {
             $(this).append($("<div>").addClass("data-row data-table-header").append(
                 $("<div>").addClass("data-key").text($(this).attr("data-key-label")),
                 $("<div>").addClass("data-value").text($(this).attr("data-value-label"))
             ));
         }
-        for (var tableIndex in table) {
-            var tableItem = table[tableIndex];
-            if (!(tableItem === undefined) && !(tableItem.value === undefined)) {
-                $(this).append($("<div>").addClass("data-row").append(
-                    $("<div>").addClass("data-key").text(String(tableItem.name)),
-                    $("<div>").addClass("data-value").text(String(tableItem.value))
-                ));
-            }
+        for (var tableItem of rows) {
+            $(this).append($("<div>").addClass("data-row").append(
+                $("<div>").addClass("data-key").text(String(tableItem.name)),
+                $("<div>").addClass("data-value").text(String(tableItem.value === undefined ? tableItem.fileName : tableItem.value))
+            ));
         }
     });
-    $(".request-path-empty").toggle(!selectedReq.requestPath.length && !selectedAudit.requestPath?.length);
     if (window.HarOverview) {
         window.HarOverview.renderOverview(document.querySelector(".request-overview"), selectedReq.obj, har.log.creator);
     }
     setupDataTableColumnResizers();
-    $("*[require-data]").each(function () {
-        var table = getNested($(this).attr("require-data"));
-        if (table.length == 0) {
-            $(this).hide();
-        } else {
-            $(this).show();
-        }
-    });
 
     $("*[require-value]").each(function () {
         var components = $(this).attr("require-value").split("=");
@@ -1209,6 +1233,8 @@ function selectReq(index) {
 
     // Run after the generic field visibility updates so they cannot reveal the old text view.
     renderBodyViews();
+    refreshInspectorTabs();
+    renderRawViews();
     $(".open-new-tab").off().on("dblclick", function () {
         var source = $(this).attr("data-open-source") || "response";
         var payload = getBodyPayload(source);
@@ -1368,9 +1394,7 @@ function renderBodyViews() {
         }
         var hasBody = payload.text.length > 0 || !!payload.audit;
         viewer.closest(".page").classList.toggle("fitted-body", hasBody);
-        // Clear jQuery's cached display value when returning from an empty body,
-        // so the fitted flex layout can fill the panel again.
-        if (hasBody) viewer.parentElement.style.display = "";
+        viewer.parentElement.hidden = !hasBody;
         notice.hidden = true;
         openAction.hidden = !hasBody;
         if (selectedReq && hasBody) {
@@ -1419,6 +1443,7 @@ function loadHAR(harText) {
     $(".request-items").empty();
     auditFile = parsed?.file;
     if (auditFile) window.HarAudit.prepareReports(auditFile, vscode);
+    matchesPlatform = auditFile && window.HarAudit.setupPlatformFilter(auditFile.requests, runSearch);
     populateFilterOptions(har.log.entries);
     for (var i = 0; i < har.log.entries.length; i++) {
         addRequestItem(har.log.entries[i]);
@@ -1436,7 +1461,8 @@ function showLoadError(error) {
 function addRequestItem(reqItem) {
     var endpointRegEx = new RegExp("^[^:]*:\/\/([^/]*)([^?]*)");
     var endpointComponents = endpointRegEx.exec(reqItem.request.url);
-    var mimeType = reqItem.response.content.mimeType || getHeaderValue(reqItem.response.headers, "content-type") || "text/plain";
+    var responseContent = reqItem.response.content || {};
+    var mimeType = responseContent.mimeType || getHeaderValue(reqItem.response.headers, "content-type") || "text/plain";
     var application = getApplicationInfo(reqItem);
     var domain = getRequestDomain(reqItem.request.url);
     var endpoint = endpointComponents ? endpointComponents[2] : reqItem.request.url;
@@ -1449,16 +1475,16 @@ function addRequestItem(reqItem) {
     }
     var content = "";
     var formatted = false;
-    var responseBody = decodeResponseBody(reqItem.response.content, mimeType);
+    var responseBody = decodeResponseBody(responseContent, mimeType);
     var requestPostData = reqItem.request.postData || {};
     var requestBody = format(requestPostData.text || "", requestPostData.mimeType || getHeaderValue(reqItem.request.headers, "content-type"));
-    if (reqItem.response.content.text != null) {
+    if (responseContent.text != null) {
         content = responseBody;
         if (mimeType != "text/plain") {
             if (mimeType.includes("image/")) {
-                content = reqItem.response.content.encoding == "base64"
-                    ? "data:" + mimeType + ";base64," + reqItem.response.content.text
-                    : "data:" + mimeType + "," + encodeURIComponent(reqItem.response.content.text);
+                content = responseContent.encoding == "base64"
+                    ? "data:" + mimeType + ";base64," + responseContent.text
+                    : "data:" + mimeType + "," + encodeURIComponent(responseContent.text);
             } else {
                 formatted = true;
             }
@@ -1469,8 +1495,13 @@ function addRequestItem(reqItem) {
         "method": reqItem.request.method,
         "time": reqItem.time,
         "fullURL": reqItem.request.url,
-        "requestHost": [{ name: "主机", value: domain || "—" }],
+        "requestHost": domain ? [{ name: "主机", value: domain }] : [],
         "requestPath": getRequestPathRows(reqItem.request.url),
+        "comments": {
+            entry: readComment(reqItem.comment),
+            request: readComment(reqItem.request.comment),
+            response: readComment(reqItem.response.comment)
+        },
         "domain": domain,
         "endpoint": endpoint,
         "application": application.key,

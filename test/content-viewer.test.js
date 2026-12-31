@@ -265,7 +265,7 @@ test('Raw viewers preserve modes, track selection and release inactive or closed
     const firstRequest = ui.window.rawViewers.request, firstResponse = ui.window.rawViewers.response;
     firstRequest.setMode('hex');
     ui.click('[data-raw-source="response"] .body-search');
-    ui.click('.request-panel .tab[name="请求头"]');
+    openBody(ui, 'request');
     assert.equal(ui.window.rawViewers.request, null);
     assert.equal(firstRequest.hex, null);
     assert.equal(ui.window.rawViewers.response, firstResponse);
@@ -303,7 +303,7 @@ test('large Raw messages use virtualized Hex and fitted layout, with intact fall
         api.setMode('hex');
         assert.ok(viewer.querySelectorAll('.hex-row').length < 50);
         assert.deepEqual(Array.from(api.hexBody.bytes.subarray(-7)), [0xe4, 0xb8, 0xad, 0xf0, 0x9f, 0x98, 0x80]);
-        ui.click('.' + source + '-panel .tab[name="' + (source === 'request' ? '请求头' : '响应头') + '"]');
+        openBody(ui, source);
     }
     const mount = ui.window.HarBodyViewer.mount;
     ui.window.HarBodyViewer.mount = () => { throw new Error('Simulated failure'); };

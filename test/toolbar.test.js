@@ -114,6 +114,22 @@ const quickCases = [
 	...[100, 204, 302, 404, 503].map(status => [`${Math.floor(status / 100)}xx`, { status }])
 ];
 
+test('the inline search scope and match mode work alongside case and clear controls', async t => {
+    const ui = await createToolbar(t, [entry({ url:'https://example.test/Hello' }), entry({ url:'https://example.test/hello' })]);
+    const box = ui.window.document.querySelector('.search-box');
+    assert.deepEqual(Array.from(box.querySelectorAll('select, input, button'), control => control.className),
+        ['search-field', 'search-mode', 'search', 'case-sensitive', 'clear-search']);
+    ui.search('Hello', 'url', 'endsWith');
+    assert.deepEqual(ui.visible(), [0,1]);
+    box.querySelector('.case-sensitive').click();
+    assert.deepEqual(ui.visible(), [0]);
+    box.querySelector('.clear-search').click();
+    assert.deepEqual(ui.visible(), [0,1]);
+    assert.equal(box.querySelector('.search-mode').value, 'endsWith');
+    assert.equal(box.querySelector('.search-field').value, 'url');
+    assert.equal(ui.window.document.activeElement, box.querySelector('.search'));
+});
+
 test('the interaction cases cover every toolbar quick-filter button', async t => {
 	const ui = await createToolbar(t, []);
 	const filters = [...ui.window.document.querySelectorAll('.quick-filter')].map(button => button.dataset.filter).sort();

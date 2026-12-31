@@ -21,12 +21,16 @@ and interactive checks.
 
 - Open `.har` files directly with a first-class VS Code custom editor.
 - Filter by domain, application, protocol, method, content type, status, or text.
+  Choose the search scope and match mode inside the search box. Audited captures
+  can also be filtered by multiple platforms and versions at once.
 - Drag the Inspector divider until only the ID column remains. The badge beside
   the URL shows the same request number, even after filtering. Drag back to see
   the other columns and scroll horizontally to read complete URLs.
 - Drag the Inspector URL horizontally to reveal long paths and query strings.
   Hover over the bar to copy the URL without its ID badge.
-- Open request and response details in a draggable split inspector.
+- The split Inspector shows tabs with data for the selected entry. Each side
+  keeps its current tab when possible. Read Reqable and standard HAR comments
+  in **备注** and find them with the **备注** or **全部** search scope.
 - Inspect the request host, path, query parameters and headers. Audited fields
   expand into a nine-column tree with values and expected values side by side.
   Hover over descriptions, inputs, algorithms and additional information to read
@@ -65,6 +69,18 @@ the complete captured request/response headers and bodies, not just the body
 preview. **Starts with** and **Equals** match individual values in the selected
 scope (for example a URL, header value, or body).
 
+### Inspector 选项卡和备注
+
+从 0.1.33 起，Inspector 会随当前记录显示有内容的选项卡。没有路径段时隐藏「路径」，查询参数和表单参数都为空时隐藏「参数」。请求头、响应头、Cookies 和正文分别判断。GET 请求有正文时照常显示「请求体」，只有审计树时也能查看对应的路径或正文。切换记录后，两侧各自保留仍有内容的选项卡，否则请求侧回到「总览」，响应侧回到「原始」。
+
+Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读展示，保留换行，按纯文本处理。空白备注不显示。选择「备注」或「全部」可搜索下列三个字段。
+
+| HAR 字段 | Inspector 位置 |
+| --- | --- |
+| `log.entries[i].comment` | 请求 → 备注 → 记录备注（Reqable） |
+| `log.entries[i].request.comment` | 请求 → 备注 → 请求备注 |
+| `log.entries[i].response.comment` | 响应 → 备注 → 响应备注 |
+
 ## HAR Audit 1.0
 
 **生产者协议 · Producer specification**　[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-1.0.har) · [实现记录](https://github.com/ceendev/har-assist/issues/1)
@@ -85,6 +101,13 @@ scope (for example a URL, header value, or body).
 上下文和审计入口分别由 `log._context` 与 `log._audit` 或 `log._script` 控制。普通 HAR 和 Reqable 文件无需转换。常规主机表只显示主机地址，普通路径表仍按「序号」「路径值」逐段展示。响应头和响应体可复用树表展示，1.0 生产者只需写请求侧审计。响应字段不参与报告统计。
 
 出现提示时，可以展开「审计数据提示」和「原始报告」检查文件。统计不一致时会并列展示生产者统计和按字段树复核的结果。未知版本只展示原始报告，失效引用不会按 URL 猜配。找不到独立结论的字段用 `—` 表示。
+
+### 按平台和版本筛选
+
+从 0.1.33 起，只要一条请求的 `request._audit.platform` 是非空字符串，「应用程序」后就会出现「平台」。下拉框按整个文件统计各平台和版本的请求数。勾选平台可查看它的所有版本，也可在多个平台下分别勾选多个版本。各勾选项取并集，再与域名、应用程序、快捷过滤和搜索条件取交集。「清除筛选」只清除平台选择。
+
+- `platform` 和 `platformVersion` 使用字符串，比较时去除两端空白。平台为空时，版本也按空处理。这类记录不计入平台统计，清除平台筛选后可见。
+- 平台有效时，缺失或留空的 `platformVersion` 合并为 `""`，在该平台内匹配任意版本。例如选中 `Demo / 1.0`，会命中[示例文件](docs/examples/har-audit-1.0.har)中的第 1 条（`1.0`）和第 2 条（未指定版本）。其他平台即使也有 `1.0`，也需要单独勾选。
 
 ### 写入位置
 

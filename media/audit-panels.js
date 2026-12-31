@@ -2,6 +2,7 @@
 const { record, display, displayValue, stringify, statusText, label, countKey, own } = require('./audit-data');
 const { element } = require('./audit-table');
 const { renderFragment } = require('./audit-fragment');
+const { setupPlatformFilter } = require('./platform-filter');
 
 function button(className, title, onClick) {
     const b = element('button', className, title);
@@ -91,7 +92,7 @@ function openReport(file, result) {
     dialog.append(header);
     const meta = element('div', 'audit-meta');
     if (ra?.status) meta.append(verdict(ra.status));
-    meta.append(element('span', '', [ra?.id, ra?.platform, ra?.platformVersion].filter(x => typeof x === 'string').join(' · ')));
+    meta.append(element('span', '', [ra?.id, result.platform, result.platformVersion].filter(x => typeof x === 'string' && x).join(' · ')));
     dialog.append(meta, element('code', 'audit-pointer', entry.request.method + ' ' + entry.request.url));
     const scope = {file, entry, audit:ra};
     appendRich(dialog, ra?.description, scope);
@@ -276,4 +277,4 @@ function renderPanel(parent, file, kind) {
     });
     select(0);
 }
-module.exports = { prepareReports, reportCell, renderPanel };
+module.exports = { prepareReports, reportCell, renderPanel, setupPlatformFilter };

@@ -128,6 +128,8 @@ function inspectRequest(file, entry, index) {
         list(items).some(p => own(p, '_audit'))))) return;
     const ra = req._audit;
     const result = { index, entry, counts: counts(), issues: [], fields: new Map(), warnings: [] };
+    result.platform = nonempty(ra?.platform) ? ra.platform.trim() : '';
+    result.platformVersion = result.platform && nonempty(ra.platformVersion) ? ra.platformVersion.trim() : '';
     const warn = message => {
         result.warnings.push(message);
         file.warnings.push('entries[' + index + '] ' + message);

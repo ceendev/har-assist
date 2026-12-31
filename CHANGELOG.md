@@ -2,6 +2,18 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.33
+
+- Hide empty Inspector tabs for each request and response. Keep a tab selected
+  when the next entry has data for it, including audit-only paths and bodies.
+- Display and search Reqable entry comments and standard HAR request and
+  response comments as plain text.
+- Count audited requests by platform and version. Select multiple platforms
+  or individual versions. Unspecified versions match any version of their own
+  platform. A version without a platform is ignored.
+- Move the scope and match mode into the search box and keep the text input
+  accessible in narrow editor groups.
+
 ## 0.1.32
 
 - Drag the Inspector divider to leave just the request ID column. Match the
