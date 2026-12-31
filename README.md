@@ -28,7 +28,10 @@ and interactive checks.
   the URL shows the same request number, even after filtering. Drag back to see
   the other columns and scroll horizontally to read complete URLs.
 - Drag the Inspector URL horizontally to reveal long paths and query strings.
-  Hover over the bar to copy the URL without its ID badge.
+  Double-click the URL or focus it and press Enter to copy the entire URL
+  without its ID badge. A brief **已复制** confirms the copy.
+- Use the maximize button next to Close to fill the current HAR tab with the
+  Inspector. Click again to restore the previous split and filter settings.
 - The split Inspector shows tabs with data for the selected entry. Each side
   keeps its current tab when possible. Read Reqable and standard HAR comments
   in **备注** and find them with the **备注** or **全部** search scope.
@@ -40,7 +43,8 @@ and interactive checks.
 - Inspect a Reqable-style overview with basic metadata and collapsible application,
   connection, timing and size groups. Preserve Reqable's microsecond timestamps,
   align resizable key/value columns, and distinguish unknown values from zero.
-- Resize columns throughout the request list and inspector tables.
+- Drag a column boundary in the request list, Inspector or audit tables to
+  resize it. A thin guide marks the boundary on hover and while dragging.
 - Collapse either the request or response inspector while keeping one visible.
 - View JSON, XML, HTML, JavaScript, CSS and plain text in read-only CodeMirror
   controls; JSON is automatically indented without changing number tokens or keys.
@@ -74,6 +78,10 @@ preview. **Starts with** and **Equals** match individual values in the selected
 scope (for example a URL, header value, or body).
 
 ### Inspector 选项卡和备注
+
+双击 Inspector 顶部的 URL，或聚焦后按 `Enter`，可复制完整地址。复制成功后会短暂显示「已复制」。长地址仍可横向拖动查看。点击关闭按钮旁的「最大化 Inspector」可占满当前 HAR 标签页，再点一次还原分栏。筛选条件、所选请求、选项卡和正文模式都会保留。
+
+请求列表、总览和审计表格的列分隔线在悬停时以细线标出。拖动分隔线，或聚焦后按左右方向键，即可调整列宽。
 
 从 0.1.33 起，Inspector 会随当前记录显示有内容的选项卡。没有路径段时隐藏「路径」，查询参数和表单参数都为空时隐藏「参数」。请求头、响应头、Cookies 和正文分别判断。GET 请求有正文时照常显示「请求体」，只有审计树时也能查看对应的路径或正文。切换记录后，两侧各自保留仍有内容的选项卡，否则请求侧回到「总览」，响应侧回到「原始」。
 

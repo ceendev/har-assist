@@ -304,16 +304,12 @@ body {
     padding: 0 8px;
 }
 
-.clear-search,
-.inspector-close {
+.clear-search {
     border: 0;
     color: var(--vscode-descriptionForeground);
     background: transparent;
     font: inherit;
     cursor: pointer;
-}
-
-.clear-search {
     width: 30px;
     height: 32px;
     font-size: 20px;
@@ -364,49 +360,8 @@ body {
     white-space: pre-wrap;
 }
 
-.inspector-copy {
-    display: inline-flex;
-    flex: 0 0 28px;
-    width: 28px;
-    height: 28px;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    border-radius: 5px;
-    color: var(--vscode-descriptionForeground);
-    background: transparent;
-    cursor: pointer;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 90ms ease, color 90ms ease, background 90ms ease;
-}
-
-.inspector-copy .codicon {
-    font-size: 16px;
-}
-
-.inspector-bar:hover .inspector-copy,
-.inspector-bar:focus-within .inspector-copy,
-.inspector-copy.copied {
-    opacity: 1;
-    visibility: visible;
-}
-
-.inspector-copy:hover,
-.inspector-copy:focus-visible,
-.inspector-copy.copied {
-    color: var(--vscode-editor-foreground);
-    background: var(--vscode-toolbar-hoverBackground);
-}
-
-.inspector-copy:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder);
-    outline-offset: -1px;
-}
-
 .clear-search:hover,
-.inspector-close:hover {
+.inspector-bar button:hover {
     color: var(--vscode-editor-foreground);
     background: var(--vscode-toolbar-hoverBackground);
 }
@@ -513,12 +468,6 @@ body {
     cursor: col-resize;
     touch-action: none;
     z-index: 3;
-}
-
-.request-column-resizer:hover,
-.request-column-resizer:focus-visible {
-    background: var(--vscode-focusBorder);
-    outline: 0;
 }
 
 .request-list-header > div:last-child {
@@ -628,22 +577,56 @@ body {
     display: flex;
 }
 
+/* Keep the split widths and mounted viewers intact while filling this editor. */
+.inspector-maximized .toolbar,
+.inspector-maximized .request-list-pane,
+.inspector-maximized .main-layout.has-inspector .inspector-splitter {
+    display: none;
+}
+
+.inspector-maximized .main-layout {
+    top: 0;
+}
+
+.inspector-maximized .container.request-inspector {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+}
+
 .inspector-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     flex: 0 0 34px;
     padding: 0 8px 0 12px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--vscode-editorGroup-border);
 }
 
-.inspector-close {
-    flex: 0 0 28px;
-    width: 28px;
-    height: 28px;
-    font-size: 22px;
-    line-height: 1;
+.inspector-bar button {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--vscode-icon-foreground, var(--vscode-editor-foreground));
+    background: transparent;
+    cursor: pointer;
+}
+
+.inspector-bar .inspector-maximize[aria-pressed="true"] {
+    color: var(--vscode-inputOption-activeForeground, var(--vscode-editor-foreground));
+    border-color: var(--vscode-inputOption-activeBorder, var(--vscode-focusBorder));
+    background: var(--vscode-inputOption-activeBackground, var(--vscode-list-hoverBackground));
+}
+
+.inspector-bar button:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
 }
 
 .inspector-panels {
@@ -1333,12 +1316,6 @@ table.stack {
     cursor: col-resize;
     touch-action: none;
     z-index: 2;
-}
-
-.data-table-column-resizer:hover,
-.data-table-column-resizer:focus-visible {
-    background: var(--vscode-focusBorder);
-    outline: 0;
 }
 
 body.resizing-columns,

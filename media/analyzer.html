@@ -130,11 +130,13 @@
     <div class="request-inspector container">
         <div class="inspector-bar">
             <span class="inspector-id-badge" title="请求 ID"></span>
-            <div class="inspector-panel-url" data="fullURL" title="" tabindex="0" aria-label="请求 URL，可水平拖动查看完整内容"></div>
-            <button class="inspector-copy" type="button" aria-label="复制请求 URL" title="复制请求 URL">
-                <span class="codicon codicon-copy"></span>
+            <div class="inspector-panel-url" data="fullURL" title="" tabindex="0" aria-label="请求 URL，可水平拖动查看，双击或按 Enter 复制完整 URL" aria-keyshortcuts="Enter"></div>
+            <button class="inspector-maximize" type="button" aria-pressed="false" aria-label="最大化 Inspector" title="最大化 Inspector">
+                <span class="codicon codicon-screen-full" aria-hidden="true"></span>
             </button>
-            <button class="inspector-close" type="button" aria-label="关闭 Inspector">×</button>
+            <button class="inspector-close" type="button" aria-label="关闭 Inspector" title="关闭 Inspector">
+                <span class="codicon codicon-close" aria-hidden="true"></span>
+            </button>
         </div>
         <div class="inspector-panels">
             <section class="inspector-panel request-panel" data-panel="request">

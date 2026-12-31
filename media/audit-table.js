@@ -35,6 +35,7 @@ function resizeColumn(cell, col, name, size, updateWidth) {
     grip.addEventListener('pointerdown', e => {
         if (e.button !== 0) return;
         e.preventDefault();
+        grip.setPointerCapture?.(e.pointerId);
         const x = e.clientX, start = size;
         const move = ev => resize(start + ev.clientX - x);
         function stop() {

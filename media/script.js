@@ -471,7 +471,7 @@ function runSearch() {
 }
 
 function handleRequestNavigation(event) {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector(".audit-dialog[open]") ||
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isInspectorMaximized() || document.querySelector(".audit-dialog[open]") ||
         (event.key != "ArrowUp" && event.key != "ArrowDown") || visibleIndicies.length == 0 ||
         $(event.target).closest(".toolbar, .request-inspector, .audit-hover, input, textarea, select, button, [contenteditable]:not([contenteditable='false']), [role='separator']").length > 0) {
         return;
@@ -501,11 +501,35 @@ function scrollRequestRowIntoView(row) {
     else if (top + bounds.height > pane.clientHeight) pane.scrollTop += top + bounds.height - pane.clientHeight;
 }
 
+function isInspectorMaximized() {
+    return document.documentElement.classList.contains("inspector-maximized");
+}
+
+var splitURLScrollLeft = 0;
+var requestURLWidthPending = false;
+
+function setInspectorMaximized(maximized) {
+    if (isInspectorMaximized() === maximized) return;
+    var url = document.querySelector(".inspector-panel-url");
+    // A wider URL bar can clamp its scroll position to zero.
+    if (maximized) splitURLScrollLeft = url.scrollLeft;
+    document.documentElement.classList.toggle("inspector-maximized", maximized);
+    var label = maximized ? "还原 Inspector" : "最大化 Inspector";
+    $(".inspector-maximize").attr("aria-pressed", String(maximized)).attr("aria-label", label).attr("title", label);
+    if (!maximized && selectedReq) {
+        url.scrollLeft = splitURLScrollLeft;
+        if (requestURLWidthPending) updateRequestURLWidth();
+    }
+}
+
 function closeInspector() {
     destroyBodyEditors();
     destroyRawEditors();
     selectedReq = null;
     selectedIndex = -1;
+    setInspectorMaximized(false);
+    clearTimeout(copyToastTimer);
+    $(".copy-toast").removeClass("visible");
     inspectorPanelState = { requestExpanded: true, responseExpanded: true };
     $(".main-layout").removeClass("has-inspector resizing");
     $(".request-inspector").removeClass("ready");
@@ -517,19 +541,17 @@ function closeInspector() {
         urlScroller.removeAttribute("title");
         urlScroller.scrollLeft = 0;
     }
-    resetInspectorCopyButton();
     applyInspectorPanelState();
 }
 
 function setupInspectorURLScroller() {
     var scroller = document.querySelector(".inspector-panel-url");
-    var copyButton = document.querySelector(".inspector-copy");
     if (!scroller || scroller.dataset.bound == "true") {
         return;
     }
     scroller.dataset.bound = "true";
     var dragging = false;
-    var suppressClick = false;
+    var dragged = false;
     var startX = 0;
     var startScrollLeft = 0;
 
@@ -538,7 +560,7 @@ function setupInspectorURLScroller() {
             return;
         }
         dragging = true;
-        suppressClick = false;
+        dragged = false;
         startX = event.clientX;
         startScrollLeft = scroller.scrollLeft;
         scroller.classList.add("dragging");
@@ -553,7 +575,7 @@ function setupInspectorURLScroller() {
         }
         var delta = event.clientX - startX;
         if (Math.abs(delta) > 2) {
-            suppressClick = true;
+            dragged = true;
             event.preventDefault();
         }
         scroller.scrollLeft = startScrollLeft - delta;
@@ -572,33 +594,21 @@ function setupInspectorURLScroller() {
 
     scroller.addEventListener("pointerup", finishDrag);
     scroller.addEventListener("pointercancel", finishDrag);
-    scroller.addEventListener("click", function (event) {
-        if (suppressClick) {
-            event.preventDefault();
-            suppressClick = false;
+    function copyURL(clientX, clientY) {
+        if (!selectedReq || !selectedReq.fullURL) return;
+        if (!clientX && !clientY) {
+            var rect = scroller.getBoundingClientRect();
+            clientX = rect.left + rect.width / 2;
+            clientY = rect.top + rect.height / 2;
         }
-    });
-    if (copyButton) {
-        copyButton.addEventListener("click", function (event) {
-            if (!selectedReq || !selectedReq.fullURL) {
-                return;
-            }
-            event.preventDefault();
-            var clientX = event.clientX;
-            var clientY = event.clientY;
-            if (clientX === 0 && clientY === 0) {
-                var buttonRect = copyButton.getBoundingClientRect();
-                clientX = buttonRect.left + buttonRect.width / 2;
-                clientY = buttonRect.top + buttonRect.height / 2;
-            }
-            vscode.postMessage({
-                action: "copyRequestUrl",
-                text: selectedReq.fullURL,
-                clientX: clientX,
-                clientY: clientY
-            });
-        });
+        vscode.postMessage({ action: "copyRequestUrl", text: selectedReq.fullURL, clientX, clientY });
     }
+
+    scroller.addEventListener("dblclick", function (event) {
+        if (dragged || event.button !== 0) return;
+        event.preventDefault();
+        copyURL(event.clientX, event.clientY);
+    });
     scroller.addEventListener("wheel", function (event) {
         if (scroller.scrollWidth <= scroller.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
             return;
@@ -607,7 +617,9 @@ function setupInspectorURLScroller() {
         scroller.scrollLeft += event.deltaY;
     }, { passive: false });
     scroller.addEventListener("keydown", function (event) {
-        if (event.key == "ArrowLeft") {
+        if (event.key == "Enter") {
+            if (!event.repeat) copyURL();
+        } else if (event.key == "ArrowLeft") {
             scroller.scrollLeft -= 40;
         } else if (event.key == "ArrowRight") {
             scroller.scrollLeft += 40;
@@ -623,43 +635,6 @@ function setupInspectorURLScroller() {
 }
 
 var copyToastTimer;
-var copyButtonResetTimer;
-
-function resetInspectorCopyButton() {
-    var button = document.querySelector(".inspector-copy");
-    if (!button) {
-        return;
-    }
-    var icon = button.querySelector(".codicon");
-    button.classList.remove("copied");
-    button.setAttribute("aria-label", "复制请求 URL");
-    button.setAttribute("title", "复制请求 URL");
-    if (icon) {
-        icon.classList.remove("codicon-check");
-        icon.classList.add("codicon-copy");
-    }
-}
-
-function showInspectorCopyResult(success) {
-    clearTimeout(copyButtonResetTimer);
-    resetInspectorCopyButton();
-    if (success === false) {
-        return;
-    }
-    var button = document.querySelector(".inspector-copy");
-    if (!button) {
-        return;
-    }
-    var icon = button.querySelector(".codicon");
-    button.classList.add("copied");
-    button.setAttribute("aria-label", "请求 URL 已复制");
-    button.setAttribute("title", "请求 URL 已复制");
-    if (icon) {
-        icon.classList.remove("codicon-copy");
-        icon.classList.add("codicon-check");
-    }
-    copyButtonResetTimer = setTimeout(resetInspectorCopyButton, 1600);
-}
 
 function showCopyToastAt(clientX, clientY, success) {
     var toast = document.querySelector(".copy-toast");
@@ -670,7 +645,7 @@ function showCopyToastAt(clientX, clientY, success) {
         document.body.appendChild(toast);
     }
 
-    toast.textContent = success === false ? "请求 URL 复制失败" : "请求 URL 已复制";
+    toast.textContent = success === false ? "请求 URL 复制失败" : "已复制";
     toast.classList.toggle("error", success === false);
     toast.classList.remove("visible");
 
@@ -705,6 +680,7 @@ function setupInspectorResizer() {
     var idHeader = pane.querySelector(".request-list-header > :first-child");
 
     function updateWidth(width) {
+        if (isInspectorMaximized()) return;
         // A filtered list can gain or lose a scrollbar even without a window resize.
         var gutter = pane.offsetWidth - pane.clientWidth;
         var available = layout.getBoundingClientRect().width - splitter.getBoundingClientRect().width
@@ -774,26 +750,29 @@ function setupInspectorResizer() {
     }
     horizontalSplitter.dataset.bound = "true";
 
+    var panels = document.querySelector(".inspector-panels");
+    var requestPanel = document.querySelector(".request-panel");
+    var responsePanel = document.querySelector(".response-panel");
+    if (!panels || !requestPanel || !responsePanel) return;
+
+    function resizePanels(height) {
+        var available = panels.getBoundingClientRect().height - horizontalSplitter.getBoundingClientRect().height;
+        var requestHeight = Math.max(62, Math.min(height, available - 62));
+        // Restoring the toolbar can leave less space than the last drag allowed.
+        requestPanel.style.flex = "0 1 " + requestHeight + "px";
+        responsePanel.style.flex = "1 0 62px";
+    }
+
     horizontalSplitter.addEventListener("pointerdown", function (event) {
-        var panels = document.querySelector(".inspector-panels");
-        var requestPanel = document.querySelector(".request-panel");
-        var responsePanel = document.querySelector(".response-panel");
-        if (!panels || !requestPanel || !responsePanel || requestPanel.classList.contains("collapsed") || responsePanel.classList.contains("collapsed")) {
+        if (requestPanel.classList.contains("collapsed") || responsePanel.classList.contains("collapsed")) {
             return;
         }
         event.preventDefault();
         var startY = event.clientY;
         var startRequestHeight = requestPanel.getBoundingClientRect().height;
 
-        function updatePanelHeights(moveEvent) {
-            var availableHeight = panels.getBoundingClientRect().height - horizontalSplitter.getBoundingClientRect().height;
-            var nextRequestHeight = Math.max(62, Math.min(startRequestHeight + moveEvent.clientY - startY, Math.max(62, availableHeight - 62)));
-            requestPanel.style.flex = "0 0 " + nextRequestHeight + "px";
-            responsePanel.style.flex = "1 1 auto";
-        }
-
         function handleMove(moveEvent) {
-            updatePanelHeights(moveEvent);
+            resizePanels(startRequestHeight + moveEvent.clientY - startY);
         }
 
         function handleUp() {
@@ -809,24 +788,21 @@ function setupInspectorResizer() {
         if (event.key != "ArrowUp" && event.key != "ArrowDown") {
             return;
         }
-        var panels = document.querySelector(".inspector-panels");
-        var requestPanel = document.querySelector(".request-panel");
-        var responsePanel = document.querySelector(".response-panel");
-        if (!panels || !requestPanel || !responsePanel || requestPanel.classList.contains("collapsed") || responsePanel.classList.contains("collapsed")) {
+        if (requestPanel.classList.contains("collapsed") || responsePanel.classList.contains("collapsed")) {
             return;
         }
         event.preventDefault();
         var delta = event.key == "ArrowUp" ? -20 : 20;
-        var nextRequestHeight = requestPanel.getBoundingClientRect().height + delta;
-        var availableHeight = panels.getBoundingClientRect().height - horizontalSplitter.getBoundingClientRect().height;
-        requestPanel.style.flex = "0 0 " + Math.max(62, Math.min(nextRequestHeight, Math.max(62, availableHeight - 62))) + "px";
-        responsePanel.style.flex = "1 1 auto";
+        resizePanels(requestPanel.getBoundingClientRect().height + delta);
     });
 }
 
 function updateRequestURLWidth() {
     var layout = document.querySelector(".main-layout");
     if (!layout) return;
+    // Hidden rows have no geometry. Defer a resize or font change until the list returns.
+    requestURLWidthPending = isInspectorMaximized();
+    if (requestURLWidthPending) return;
     var width = 160;
     // Measure unwrapped spans with the actual VS Code font. Read all sizes
     // before the single style write, and only include visible filtered rows.
@@ -878,8 +854,10 @@ function setupRequestColumnResizers() {
         var columnIndex = Number(resizer.dataset.columnIndex);
 
         resizer.addEventListener("pointerdown", function (event) {
+            if (event.button !== 0) return;
             event.preventDefault();
             event.stopPropagation();
+            if (resizer.setPointerCapture) resizer.setPointerCapture(event.pointerId);
             var startX = event.clientX;
             var startWidths = getColumnWidths();
             document.body.classList.add("resizing-columns");
@@ -935,8 +913,10 @@ function setupDataTableColumnResizers() {
         }
 
         resizer.addEventListener("pointerdown", function (event) {
+            if (event.button !== 0) return;
             event.preventDefault();
             event.stopPropagation();
+            if (resizer.setPointerCapture) resizer.setPointerCapture(event.pointerId);
             var tableRect = table.getBoundingClientRect();
             var startX = event.clientX;
             var resizerRect = resizer.getBoundingClientRect();
@@ -1089,6 +1069,9 @@ function setupGUI() {
         runSearch();
         $(".search").focus();
     });
+    $(".inspector-maximize").off().on("click", function () {
+        setInspectorMaximized(!isInspectorMaximized());
+    });
     $(".inspector-close").off().on("click", closeInspector);
 
     $(".request-items .request-item").off()
@@ -1145,7 +1128,6 @@ function selectReq(index) {
     $(".inspector-id-badge").text("#" + getDisplayRequestId(selectedReq));
     $(".inspector-method-badge").attr("type", selectedReq.method);
     $(".response-panel").attr("data-status-group", selectedReq.statusGroup);
-    resetInspectorCopyButton();
     $(".inspector-panel-url").attr("title", selectedReq.fullURL);
     $("*[data]:not([round])").each(function () {
         var value = getNested($(this).attr("data"));
@@ -1453,6 +1435,7 @@ function loadHAR(harText) {
 }
 
 function showLoadError(error) {
+    if (selectedReq) closeInspector();
     $(".item-loader").addClass("hide");
     $(".request-items").empty().append($("<div>").addClass("load-error").text(error.message));
     console.error(error);
@@ -1586,8 +1569,7 @@ window.addEventListener('message', event => {
     const message = event.data; // The JSON data our extension sent
     if (!message || typeof message !== 'object') return;
 
-    if (message.command === 'copyRequestUrlResult') {
-        showInspectorCopyResult(message.success);
+    if (message.command === 'copyRequestUrlResult' && selectedReq) {
         showCopyToastAt(message.clientX, message.clientY, message.success);
         return;
     }

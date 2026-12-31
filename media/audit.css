@@ -54,8 +54,28 @@
     border-radius: 5px; box-shadow: 0 3px 12px var(--vscode-widget-shadow, #0003);
 }
 .audit-hover > .audit-fragment { max-height: none; }
-.audit-resizer { cursor: col-resize; position: absolute; width: 7px; right: 0; inset-block: 0; touch-action: none; }
-.audit-resizer:hover, .audit-resizer:focus-visible { background: var(--vscode-focusBorder, #1685cf); }
+.audit-resizer { cursor: col-resize; position: absolute; width: 8px; right: -1px; inset-block: 0; touch-action: none; }
+
+/* Shared by the main editor and standalone audit tables. Keep the full hit
+   area, but draw just the existing column boundary, including on keyboard focus. */
+:is(.request-column-resizer, .data-table-column-resizer, .audit-resizer):is(:hover, :active, :focus-visible) {
+    color: var(--audit-muted);
+    outline: 0;
+}
+:is(.request-column-resizer, .data-table-column-resizer, .audit-resizer):is(:hover, :active, :focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: 1px;
+    pointer-events: none;
+    background: currentColor;
+}
+.request-column-resizer::after { left: 50%; }
+.data-table-column-resizer::after { right: 50%; }
+.audit-resizer::after { right: 0; }
+:is(.request-column-resizer, .data-table-column-resizer, .audit-resizer):is(:active, :focus-visible) {
+    color: var(--vscode-focusBorder, #1685cf);
+}
 .audit-name { display: flex; align-items: flex-start; padding-inline-start: min(65%, calc(var(--depth) * 14px)); font-weight: 500; }
 .audit-name > span { min-width: 0; }
 .audit-name::before { content: ""; position: absolute; left: 10px; top: 0; bottom: 0; width: min(60%, calc(var(--depth) * 14px)); background: repeating-linear-gradient(to right, transparent 0 5px, var(--audit-border) 5px 6px, transparent 6px 14px); }

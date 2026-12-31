@@ -2,6 +2,15 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.36
+
+- Double-click the Inspector URL or focus it and press Enter to copy the full
+  address. A brief **已复制** appears after a successful copy.
+- Maximize the Inspector within the current HAR tab and restore the previous
+  split with the same button. Both Maximize and Close use VS Code panel icons.
+- Highlight column boundaries with a one-pixel guide on hover, drag and
+  keyboard focus. The wider drag targets remain available in all tables.
+
 ## 0.1.35
 
 - Move the domain, application and platform labels into the first options
