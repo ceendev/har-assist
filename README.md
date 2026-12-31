@@ -39,6 +39,9 @@ and interactive checks.
   expand into a nine-column tree with values and expected values side by side.
   Hover over descriptions, inputs, algorithms and additional information to read
   full notes and interact with rendered HTML.
+- Open **报告** on a request row to compare values with expectations. Search
+  within that request, filter by audit result, and expand a row for its full
+  values, notes, and source paths.
 - Use the **上下文** and **审计** toolbar icons to open context and audit views.
   Each JavaScript source has its own named tab. The report opens with three
   cards for total requests, requests with audit data and requests without it.
@@ -122,6 +125,16 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 上下文和审计入口分别由 `log._context` 与 `log._audit` 或 `log._script` 控制。普通 HAR 和 Reqable 文件无需转换。常规主机表只显示主机地址，普通路径表仍按「序号」「路径值」逐段展示。响应头和响应体可复用树表展示，1.0 生产者只需写请求侧审计。响应字段不参与报告统计。
 
 选中主机、字段、报告或脚本中的文字后，可以在选区上右键复制。搜索框等可编辑区域保留编辑菜单。在请求列表空白处右键不会弹出剪贴板菜单。
+
+### 查看单条请求报告
+
+点击请求行末的「报告」按钮。弹窗顶部的编号与 Inspector 一致，展开「请求详情」可以查看完整 URL、审计 ID 和请求说明。
+
+![单条请求的 5 项待办，展开 order.amount 对比值 90 与预期值 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-request-report.png)
+
+- **字段统计**只计入有独立结论的字段。整条请求的问题也会列入待办，但不计入字段统计。示例第二条请求只有请求级结论，弹窗直接显示「未审计」及其原因。
+- **搜索待办**可以按名称、位置、值、预期值、归属或路径查找。存在多种状态时可叠加筛选。例如选择「未通过」后输入 `amount`，即可定位到订单金额。这里的筛选不影响主列表。
+- **展开一行**可对比完整值，阅读补充信息、描述、输入和算法，查看字段路径和原始引用。位置中的方括号使用 HAR 数组从 0 开始的下标，`参数 [1]` 指第二个参数，即使同名也能区分。按 `Esc` 关闭弹窗。
 
 ### 查看文件审计报告
 

@@ -1,12 +1,8 @@
 /* eslint-env browser */
-const { record, own, display, displayValue, statusText, countKey, label, stringify } = require('./audit-data');
+const { record, own, display, displayValue, statusText, countKey, label, fieldLocation, stringify } = require('./audit-data');
 const { element } = require('../dom');
 const { icon, button, appendRich, warnings, verdict, stats, sourceView } = require('./audit-ui');
 const { jsonLanguage } = require('@codemirror/lang-json');
-
-const statusIcons = {
-    passed:'pass', failed:'error', unaudited:'question', unauditable:'circle-slash', error:'warning'
-};
 
 function reportHeader(file, report) {
     const header = element('header', 'report-header');
@@ -64,29 +60,8 @@ function summarySection(title, values, description, requests = false) {
         const count = numbers.reduce((a,b) => a + b,0);
         heading.append(element('span','audit-muted',requests ? '有独立结论 ' + count + ' 次' : '共 ' + count + ' 项'));
     }
-    const totals = stats(values,description);
-    for (const item of totals.children) item.querySelector('.audit-verdict').prepend(icon(statusIcons[item.dataset.status]));
-    section.append(heading,totals);
+    section.append(heading,stats(values,description));
     return section;
-}
-
-// Use the same validated field map as the Inspector. Pair indices distinguish
-// repeated query/header names, and the raw pointer is always available in details.
-function fieldPath(request, node) {
-    const parts = node.pointer.split('/children/');
-    let pointer = parts[0];
-    const first = request.fields.get(pointer);
-    const pair = /^\/(headers|queryString)\/(\d+)\/_audit$/.exec(pointer);
-    let path;
-    if (pair) path = pair[1] + '[' + pair[2] + '].' + display(first.name);
-    else if (pointer.startsWith('/_audit/url/')) path = 'url.' + pointer.split('/').pop();
-    else path = 'body.' + display(first.name);
-    for (const index of parts.slice(1)) {
-        pointer += '/children/' + index;
-        const child = request.fields.get(pointer);
-        path += child?.name == null ? '[' + index + ']' : '.' + display(child.name);
-    }
-    return path;
 }
 
 function groupIssues(file) {
@@ -98,7 +73,7 @@ function groupIssues(file) {
         const audit = entry?.request?._audit;
         const level = fileLevel ? 'file' : !request ? 'unresolved' : node ? 'field' : 'request';
         const name = request ? display(audit.name) : fileLevel ? '文件级异常' : '无法定位';
-        const path = node ? fieldPath(request,node) : request ? '整条请求' : display(item?.pointer ?? item?.code);
+        const path = node ? fieldLocation(request,node).path : request ? '整条请求' : display(item?.pointer ?? item?.code);
         const owner = node?.audit?.ownership;
         // Never guess matches for file errors, bad pointers or anonymous requests.
         const key = request && typeof audit.name === 'string' && audit.name.trim() && JSON.stringify([
@@ -168,9 +143,7 @@ function issueRow(file, group, i) {
     toggle.setAttribute('aria-controls',detail.id);
     toggle.setAttribute('aria-expanded','false');
     toggle.setAttribute('aria-label',[label(status),name,path,'详情'].join('，'));
-    const state = verdict(status);
-    state.prepend(icon(statusIcons[status]));
-    toggle.append(icon('chevron-right'),state);
+    toggle.append(icon('chevron-right'),verdict(status));
 
     row.insertCell().append(toggle);
     const platform = row.insertCell();

@@ -1,0 +1,232 @@
+/* The request dialog keeps the search controls above a single scrolling list.
+   Anchor the top so expanding or filtering a row never moves the search box. */
+.audit-dialog {
+    --inset: 20px;
+    --gap: min(9vh, 84px);
+    --focus: var(--vscode-focusBorder, #007acc);
+    --hover: var(--vscode-list-hoverBackground, #80808014);
+    --accent-bg: #2388e319;
+    --mono: var(--vscode-editor-font-family, monospace);
+    width: min(900px, 100vw - 32px);
+    max-width: none;
+    max-height: calc(100vh - 2 * var(--gap));
+    margin: var(--gap) auto auto;
+    padding: 0;
+    border: 1px solid var(--vscode-widget-border, var(--audit-border));
+    border-radius: 9px;
+    box-shadow: 0 12px 40px var(--vscode-widget-shadow, #0004);
+    overflow: auto;
+    overscroll-behavior: contain;
+    font-variant-numeric: tabular-nums;
+}
+.audit-dialog[open] { display: flex; flex-direction: column; }
+.audit-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.audit-dialog [hidden] { display: none !important; }
+.audit-dialog :is(button, summary, select):focus-visible, .todo-search:focus-within {
+    outline: 1px solid var(--focus); outline-offset: -1px;
+}
+.audit-dialog :is(button, summary, select) { cursor: pointer; }
+.audit-dialog button { display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 4px; color: inherit; background: transparent; }
+.audit-dialog button:hover { background: var(--vscode-toolbar-hoverBackground, #80808024); }
+.audit-dialog .codicon { font-size: 15px; flex: none; }
+.audit-dialog h3 { margin: 0; font-size: 14px; white-space: nowrap; }
+.audit-dialog .audit-verdict {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500;
+}
+.audit-dialog .audit-verdict[data-status=error] { color: var(--vscode-debugTokenExpression-error, var(--vscode-errorForeground,#ae3422)); }
+.audit-dialog-header, .audit-meta, .report-info summary, .report-more, .report-field-summary, .todo-toolbar {
+    display: flex; align-items: center; gap: 10px; flex: none;
+}
+.audit-dialog-header { padding: 16px var(--inset) 8px; }
+.audit-dialog-header > .codicon {
+    display: grid; place-items: center; height: 30px; width: 30px; border-radius: 6px;
+    background: var(--accent-bg); color: var(--audit-link); font-size: 18px;
+}
+.audit-dialog-header h2 { flex: none; }
+.report-number, .todo-count {
+    font-weight: 600; font-size: 12px; line-height: 20px; white-space: nowrap;
+    color: var(--audit-link); background: var(--accent-bg); border-radius: 4px; padding: 0 6px;
+}
+.report-name, .report-platform, .report-url, .todo-row td > span:not(.audit-verdict) {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.report-name { font-size: 14px; font-weight: 500; }
+.audit-meta { margin-left: auto; font-size: 12px; }
+.report-platform { max-width: min(25vw, 245px); padding: 1px 7px; border: 1px solid var(--audit-border); border-radius: 4px; }
+.audit-close { flex: none; width: 28px; height: 28px; }
+.audit-close .codicon { font-size: 17px; }
+
+.report-info { flex: none; margin: 0 var(--inset) 14px; font-size: 12px; }
+.report-info summary { line-height: 23px; list-style: none; }
+.report-method { flex: none; max-width: 22%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--audit-link); font: 600 12px/23px var(--mono); }
+.report-url { font-family: var(--mono); color: var(--audit-muted); }
+.report-more { margin-left: auto; color: var(--audit-muted); gap: 3px; user-select: none; }
+.report-info summary:hover .report-more { color: var(--audit-link); }
+.report-info[open] .report-more .codicon { transform: rotate(180deg); }
+.report-info-details, .audit-dialog .audit-warnings { overflow: auto; max-height: 22vh; }
+.report-properties.report-info-details { margin-top: 6px; padding: 8px 12px; background: var(--audit-head); border-radius: 5px; }
+.audit-dialog .audit-warnings { flex: none; margin: 0 var(--inset) 12px; font-size: 12px; }
+.report-field-summary {
+    margin-inline: var(--inset); background: var(--audit-head); border-radius: 6px;
+    border: 1px solid var(--audit-border); padding: 12px 0;
+}
+.report-field-summary h3 { padding: 0 18px; font-size: 13px; }
+.report-field-summary h3 span { display: block; font-weight: 400; font-size: 12px; }
+.audit-dialog .audit-stats { flex: 1; gap: 0; grid-template-columns: repeat(5, minmax(0,1fr)); }
+.audit-dialog .audit-stats > div { padding: 0; background: none; border-left: 1px solid var(--audit-border); }
+.audit-dialog .audit-stats strong { font-weight: 600; font-size: 19px; line-height: 1.25; }
+.audit-dialog .audit-stats .audit-verdict { margin-top: 3px; vertical-align: top; white-space: nowrap; }
+
+.report-todos {
+    display: flex; flex-direction: column; min-height: 0;
+    padding: 0 var(--inset) var(--inset);
+}
+.todo-toolbar { padding: 17px 0 10px; gap: 8px; }
+.todo-count { margin-right: auto; }
+.todo-search, .todo-filter {
+    height: 28px; min-width: 0; padding: 0 8px; font: inherit; font-size: 12px;
+    color: var(--vscode-input-foreground, inherit); background: var(--vscode-input-background, var(--audit-head));
+    border: 1px solid var(--vscode-input-border, var(--audit-border)); border-radius: 4px; box-sizing: border-box;
+}
+.todo-filter { flex: none; }
+.todo-search { display: flex; align-items: center; gap: 7px; width: 205px; }
+.todo-search .codicon { color: var(--audit-muted); font-size: 14px; }
+.todo-search input { flex: 1; padding: 0; min-width: 0; outline: none; background: transparent; border: 0; color: inherit; font: inherit; }
+.todo-search input::placeholder { color: var(--vscode-input-placeholderForeground, var(--audit-muted)); }
+:is(.vscode-dark,.vscode-high-contrast) .todo-search input { color-scheme: dark; }
+.audit-dialog.request-only { width: min(640px, 100vw - 20px); }
+.request-only .todo-toolbar { padding-top: 4px; }
+.todo-request {
+    overflow: auto; padding: 12px 14px; border: 1px solid var(--audit-border);
+    border-radius: 6px; background: var(--audit-head);
+}
+.todo-request header { display: flex; align-items: center; gap: 14px; }
+.todo-request .audit-note { margin: 8px 0 0; }
+.todo-empty {
+    flex: none; display: flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 80px; color: var(--audit-muted); border-top: 1px solid var(--audit-border);
+}
+.todo-scroll {
+    overflow: auto; min-height: min(74px, 18vh); scroll-padding-top: 34px;
+    border: 1px solid var(--audit-border); border-radius: 6px;
+}
+.todo-table { width: 100%; font-size: 12px; border-spacing: 0; table-layout: fixed; }
+.todo-table th, .todo-row td { padding: 0 9px; text-align: left; box-sizing: border-box; }
+.todo-table th {
+    position: sticky; top: 0; z-index: 1; height: 33px; font-weight: 500;
+    background: var(--audit-head); color: var(--audit-muted); white-space: nowrap;
+    box-shadow: 0 1px var(--audit-border);
+}
+.todo-table th.todo-name { width: 27%; padding-left: 33px; }
+.todo-table th.todo-location { width: 94px; }
+.todo-table th.todo-owner { width: 112px; }
+.todo-table th.todo-status { width: 102px; }
+.todo-row { cursor: pointer; }
+.todo-row:hover { background: var(--hover); }
+.audit-dialog .audit-issue.expanded .todo-row { background: var(--accent-bg); }
+.todo-row td { height: 42px; border-bottom: 1px solid var(--audit-border); }
+.todo-table tbody:last-child:not(.expanded) td { border-bottom: 0; }
+.todo-row td > span:not(.audit-verdict) { display: block; }
+.todo-row .todo-name > span.todo-nested { display: flex; }
+.todo-nested > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo-parent { color: var(--audit-muted); font-weight: 400; flex-shrink: 10; }
+.todo-row :is(.todo-name,.todo-value,.todo-expected), .todo-comparison dd {
+    font-family: var(--mono); font-variant-ligatures: none;
+}
+.todo-row td.todo-name { padding-left: 4px; }
+.todo-name > span { line-height: 28px; font-weight: 600; }
+.todo-toggle { width: 28px; height: 28px; float: left; }
+.todo-toggle .codicon { color: var(--audit-muted); }
+.todo-toggle[aria-expanded=true] .codicon { color: var(--audit-link); transform: rotate(90deg); }
+.todo-location { color: var(--audit-muted); }
+.todo-row small { display: none; }
+.todo-row .todo-owner span:not(.audit-muted) {
+    width: fit-content; max-width: 100%; background: #19a8981a; color: #116562;
+    border-radius: 4px; box-sizing: border-box; padding: 1px 6px;
+}
+:is(.vscode-dark,.vscode-high-contrast) .todo-row .todo-owner span:not(.audit-muted) { color: #7adbd0; }
+.todo-detail td { padding: 14px 18px 14px 33px; border-bottom: 1px solid var(--audit-border); background: var(--audit-head); }
+.todo-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%),1fr)); gap: 10px; margin: 0 0 12px; }
+.todo-comparison > div { border: 1px solid var(--audit-border); border-radius: 5px; padding: 8px 11px; background: var(--audit-bg); }
+.todo-comparison dt, .report-properties > div dt { color: var(--audit-muted); font-size: 12px; }
+.todo-comparison dd { margin: 3px 0 0; white-space: pre-wrap; max-height: 24vh; overflow: auto; }
+.report-properties { display: grid; gap: 6px; margin: 0; }
+.report-properties > div { display: grid; grid-template-columns: 62px minmax(0,1fr); gap: 10px; }
+.report-properties dd, .report-properties .audit-note { margin: 0; }
+.report-properties > div dd { white-space: pre-wrap; }
+
+/* A split editor may be narrower than a six-column table. Keep each
+   comparison on the same row and move ownership into the details. */
+@media (max-width: 760px) {
+    .audit-dialog { --inset: 12px; width: calc(100vw - 20px); }
+    .audit-dialog-header { gap: 7px; padding-top: 12px; }
+    .report-field-summary h3 { padding: 0 10px; }
+    .audit-dialog .audit-stats strong { font-size: 17px; }
+    .todo-scroll { scroll-padding-top: 0; }
+    .todo-table, .todo-table tbody, .todo-detail, .todo-detail td { display: block; }
+    .todo-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .todo-row {
+        display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) 75px;
+        align-items: center; column-gap: 10px;
+        padding: 5px 10px 9px 4px; border-bottom: 1px solid var(--audit-border);
+    }
+    .todo-row td { min-width: 0; height: auto; padding: 0; border: 0; }
+    .todo-row td.todo-name { grid-area: 1 / 1 / 2 / 3; padding: 0; font-size: 13px; }
+    .todo-row .todo-status { grid-area: 1 / 3; text-align: right; }
+    .todo-row .todo-location { grid-area: 2 / 3; text-align: right; }
+    .todo-row .todo-owner { display: none; }
+    .todo-row .todo-value { grid-area: 2 / 1; padding-left: 28px; }
+    .todo-row .todo-expected { grid-area: 2 / 2; }
+    .todo-table.no-expected .todo-value { grid-column: 1 / 3; }
+    .todo-row :is(.todo-value, .todo-expected) { display: flex; align-items: baseline; gap: 6px; }
+    .todo-row small { display: block; flex: none; font: 12px var(--vscode-font-family,sans-serif); }
+    .todo-detail td { padding: 12px; }
+}
+@media (max-width: 570px) {
+    .audit-dialog .audit-stats .codicon, .report-platform { display: none; }
+    .audit-dialog .audit-stats > div:first-child { border: 0; }
+    .report-field-summary { flex-direction: column; align-items: stretch; gap: 4px; padding: 7px 0; }
+    .report-field-summary h3 { display: flex; gap: 8px; align-items: baseline; }
+    .todo-toolbar { padding-top: 12px; }
+    .todo-search { width: 150px; }
+}
+@media (max-width: 430px) {
+    .audit-dialog { --inset: 9px; }
+    .audit-dialog-header > .codicon, .audit-meta .codicon { display: none; }
+    .audit-dialog-header h2 { font-size: 14px; }
+    .report-name { font-size: 12px; }
+    .todo-toolbar { flex-wrap: wrap; }
+    .todo-search { flex: 1 0 108px; }
+    .todo-row { column-gap: 5px; padding-right: 6px; }
+    .todo-row .todo-value { padding-left: 6px; }
+    .todo-row small { font-size: 11px; }
+    .report-properties > div { grid-template-columns: 52px minmax(0,1fr); gap: 6px; }
+}
+@media (max-width: 370px) {
+    .todo-filter + .todo-search { flex-basis: 100%; }
+}
+@media (max-width: 330px) {
+    .audit-dialog .audit-stats .audit-verdict { font-size: 11px; }
+    .todo-row { grid-template-columns: minmax(0,1fr) 74px; }
+    .todo-row td.todo-name { grid-area: 1 / 1; }
+    .todo-row .todo-status { grid-area: 1 / 2; }
+    .todo-row .todo-location { grid-area: 2 / 2; }
+    .todo-table.no-expected .todo-value { grid-column: 1 / 2; }
+    .todo-row .todo-expected { grid-area: 3 / 1 / 4 / 3; padding-left: 6px; }
+}
+@media (max-height: 630px) {
+    .audit-dialog { --gap: 12px; }
+    .audit-dialog-header { padding-block: 8px 4px; }
+    .report-info { margin-bottom: 6px; }
+    .report-field-summary { padding-block: 6px; }
+    .todo-toolbar { padding-block: 8px; }
+}
+@media (max-height: 420px) {
+    /* In a short editor, let the summary scroll away with the dialog. */
+    .audit-dialog[open] { display: block; scroll-padding-top: 120px; }
+    .audit-dialog-header, .todo-toolbar { position: sticky; z-index: 2; background: var(--audit-bg); }
+    .audit-dialog-header { top: 0; height: 42px; box-sizing: border-box; }
+    .todo-toolbar { top: 42px; min-height: 28px; }
+    .todo-scroll { overflow: visible; }
+    .todo-table th { top: 86px; }
+}

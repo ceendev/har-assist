@@ -115,43 +115,28 @@
 .request-item > .request-report, .request-list-header > .request-report-header {
     box-shadow: -1px 0 var(--audit-border);
 }
-.audit-report-button, .audit-close {
+.audit-report-button {
     cursor: pointer; border: 0; background: transparent; color: var(--audit-link);
     font: 12px var(--vscode-font-family, sans-serif); padding: 5px 8px;
 }
-.audit-report-button:hover, .audit-close:hover { background: var(--vscode-toolbar-hoverBackground, #8882); }
+.audit-report-button:hover { background: var(--vscode-toolbar-hoverBackground, #8882); }
 .audit-dialog, .audit-panel {
     font: 13px/1.6 var(--vscode-font-family, sans-serif);
     color: var(--vscode-editor-foreground, #333); background: var(--audit-bg); overflow-wrap: anywhere;
     box-sizing: border-box;
 }
-.audit-dialog {
-    width: min(580px, 92vw); max-height: 84vh; border: 1px solid var(--audit-border);
-    box-shadow: 0 6px 24px var(--vscode-widget-shadow, #0003); padding: 0 18px 18px; border-radius: 6px;
-}
-.audit-dialog::backdrop { background: rgb(0 0 0 / 32%); }
-.audit-dialog-header {
-    position: sticky; top: 0; background: var(--audit-bg); padding: 14px 0 8px;
-    display: flex; align-items: center; justify-content: space-between; gap: 10px; z-index: 1;
-}
-.audit-close { font: 20px/20px sans-serif; color: inherit; }
 :is(.audit-dialog, .audit-panel) h2 { font-size: 16px; line-height: 1.4; font-weight: 600; margin: 0; }
 :is(.audit-dialog, .audit-panel) h3 { font-size: 13px; margin: 18px 0 6px; font-weight: 600; }
 .audit-meta, .audit-muted, .audit-pointer { color: var(--audit-muted); }
 .audit-pointer { display: block; font-size: 12px; }
 .audit-dialog code, .audit-panel code { background: transparent; padding: 0; }
-.audit-meta, .audit-issue-title, .audit-compare { display: flex; gap: 3px 12px; align-items: baseline; flex-wrap: wrap; }
 .audit-note { margin: 5px 0; white-space: pre-wrap; }
 .audit-stats { display: grid; gap: 1px; grid-template-columns: repeat(5,1fr); font-variant-numeric: tabular-nums; }
 .audit-stats > div { text-align: center; background: var(--audit-head); padding: 7px 0; font-size: 12px; }
 .audit-stats strong { font-weight: 500; font-size: 18px; display: block; }
 .audit-stats .audit-verdict { font-weight: 400; white-space: normal; }
-.audit-dialog .audit-issue { padding: 10px 0; border-top: 1px solid var(--audit-border); }
-.audit-dialog .audit-issue .audit-note { margin-bottom: 0; }
-.audit-compare { font: 12px/1.6 var(--vscode-editor-font-family, monospace); margin: 5px 0; }
 .audit-warnings { margin: 10px 0; border-left: 3px solid var(--vscode-editorWarning-foreground, #bf7612); padding: 4px 10px; }
 .audit-warnings summary { cursor: pointer; font-weight: 600; }
-
 
 .toolbar-controls [data-audit-panel]:not([hidden]) {
     flex: none; display: grid; place-items: center; width: 32px; height: 32px;

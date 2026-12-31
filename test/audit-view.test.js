@@ -298,11 +298,19 @@ test('row reports are optional, sticky and open only the requested summary witho
     assert.deepEqual(cells(dialog,'.audit-stats strong'),['7','2','1','1','1']);
     assert.equal(dialog.querySelectorAll('.audit-issue').length,5);
     assert.match(dialog.textContent,/amount/);
+    assert.deepEqual(cells(dialog,'.todo-table th'),['名称','位置','值','预期值','归属','审计结果']);
+    assert.deepEqual(cells(dialog,'.todo-row .todo-name'),['tag','X-Label','order.amount','order.draw','order.date']);
+    assert.deepEqual(cells(dialog,'.todo-row .todo-location'),['参数 [1]','请求头 [2]','请求体','请求体','请求体']);
+    assert.equal(dialog.querySelector('.report-number').textContent,'#1');
+    assert.equal(dialog.querySelector('.todo-detail:not([hidden])'),null);
+    assert.doesNotMatch(dialog.textContent,/没有独立证据|\/_audit\/postData/);
+    ui.click('.audit-dialog .audit-issue[data-status=unauditable] .todo-toggle');
     assert.match(dialog.textContent,/没有独立证据/);
     ui.click('.audit-dialog .audit-close');
     assert.equal(ui.query('.audit-dialog[open]'),null);
     ui.click('.request-items [index="1"] .request-report button');
-    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','0','0','0','0']);
+    assert.equal(ui.query('.audit-dialog .audit-stats, .todo-filter, .todo-search, .todo-table'),null);
+    assert.equal(ui.query('.todo-count').textContent,'1');
     assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-issue .audit-verdict'),['未审计']);
     assert.match(ui.query('.audit-dialog').textContent,/尚未配置重试请求的规则/);
     ui.window.document.dispatchEvent(new ui.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
@@ -319,7 +327,122 @@ test('local fields alone can open their report without displaying either file bu
     assert.equal(ui.query('[data-audit-panel]:not([hidden])'),null);
     ui.click('.request-items .request-report button');
     assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','1','0','0','0']);
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.todo-table th'),['名称','位置','值','审计结果']);
+    assert.equal(ui.query('.todo-row .todo-name').textContent,'Cookie.a');
+    ui.click('.todo-row .todo-name');
     assert.match(ui.query('.audit-dialog').textContent,/headers\/0\/_audit\/children\/0/);
+});
+
+test('request report combines status and local search without resetting open details or changing the HAR filter', async t => {
+    const ui = await showLog(t);
+    ui.click('.audit-report-button');
+    const dialog = ui.query('.audit-dialog');
+    const filter = ui.query('.todo-filter');
+    const input = ui.query('.todo-search input');
+    const names = () => cells(dialog, '.audit-issue:not([hidden]) .todo-name');
+    const search = text => {
+        input.value = text;
+        input.dispatchEvent(new ui.window.Event('input',{bubbles:true}));
+    };
+    assert.deepEqual(cells(filter, 'option'), ['全部状态','未通过 (2)','未审计 (1)','无法审计 (1)','审计异常 (1)']);
+    filter.value = 'failed';
+    filter.dispatchEvent(new ui.window.Event('change'));
+    assert.deepEqual(names(),['tag','order.amount']);
+    assert.equal(ui.query('.todo-count').textContent,'2 / 5');
+    search('复合字段');
+    assert.deepEqual(names(),['order.amount']);
+    const toggle = ui.query('.audit-issue:not([hidden]) .todo-toggle');
+    const details = ui.window.document.getElementById(toggle.getAttribute('aria-controls'));
+    assert.equal(details.querySelector('.audit-fragment'), null);
+    toggle.click();
+    assert.equal(toggle.getAttribute('aria-expanded'),'true');
+    assert.deepEqual(cells(details, '.todo-comparison dd'),['90','100']);
+    assert.match(details.textContent, /单价 50，数量 2/);
+    const algorithm = richRoot(details).querySelector('button');
+    assert.equal(algorithm.textContent,'单价 × 数量');
+    search('X-Label');
+    assert.equal(ui.query('.todo-empty').hidden,false);
+    assert.equal(ui.query('.todo-count').textContent,'0 / 5');
+    search('SALE');
+    assert.deepEqual(names(),['tag']);
+    search('  参数  ');
+    assert.deepEqual(names(),['tag']);
+    search('body.order.amount');
+    assert.deepEqual(names(),['order.amount']);
+    assert.equal(details.hidden,false);
+    assert.equal(richRoot(details).querySelector('button'),algorithm);
+    toggle.click();
+    assert.equal(details.hidden,true);
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(ui.query('.search').value,'');
+    assert.deepEqual(Array.from(ui.window.visibleIndicies),[0,1,2]);
+    ui.click('.audit-close');
+    ui.click('.audit-report-button');
+    assert.equal(ui.query('.todo-search input').value,'');
+    assert.equal(ui.query('.todo-filter').value,'');
+    assert.equal(ui.query('.todo-count').textContent,'5');
+});
+
+test('request report keeps duplicate positions, typed values and whole-request outcomes distinct', async t => {
+    const item = platformEntry('one','Demo');
+    const audit = item.request._audit;
+    audit.status = 'unaudited';
+    audit.information = '本次请求尚未审计';
+    audit.url = {host:{status:'failed'},path:{status:'failed'}};
+    for (const pairs of [item.request.queryString, item.request.headers]) {
+        pairs.push({name:'same',value:'0'}, ...[0,false].map(expected => ({
+            name:'same', value:'0', _audit:{status:'failed',expected}
+        })));
+    }
+    const ui = await showLog(t,{entries:[item]});
+    ui.click('.audit-report-button');
+    const dialog = ui.query('.audit-dialog');
+    assert.deepEqual(cells(dialog,'.audit-stats strong'), ['0','6','0','0','0']);
+    assert.equal(ui.query('.todo-count').textContent,'7');
+    assert.deepEqual(cells(dialog,'.todo-name > span'),['整条请求','主机','路径','same','same','same','same']);
+    assert.equal(ui.query('.todo-row').cells.length,2,'the request verdict has no field value cells');
+    assert.deepEqual(cells(dialog,'.todo-row .todo-location'),['URL','URL','参数 [1]','参数 [2]','请求头 [1]','请求头 [2]']);
+    assert.deepEqual(cells(dialog,'.todo-value > span'),['example.test','/api','"0"','"0"','"0"','"0"']);
+    assert.deepEqual(cells(dialog,'.todo-expected > span'),['—','—','0','false','0','false']);
+    ui.click('.todo-toggle');
+    assert.match(ui.query('.todo-detail').textContent,/本次请求尚未审计/);
+    ui.click('.audit-issue:last-child .todo-toggle');
+    assert.match(dialog.textContent,/headers\[2\]\.same.*\/headers\/2\/_audit/);
+    ui.window.loadHAR(JSON.stringify({log:{entries:[entry()]}}));
+    assert.equal(ui.query('.audit-dialog'),null);
+});
+
+test('one status keeps search available for many todos, with lazy isolated notes and no false pass on empty data', async t => {
+    const item = platformEntry('many','Demo');
+    item.request._audit.postData = Array.from({ length:193 }, (_,i) => ({
+        name:'part.' + i, status:'unaudited', value:i === 192 ? 'z'.repeat(5000) + 'tail' : null,
+        expected:i === 192 ? '' : null,
+        information:'<b>{{field.name}}</b><script>window.bad=1</script><img src="https://bad.test/" onerror="window.bad=1">'
+    }));
+    const ui = await showLog(t,{entries:[item]});
+    ui.click('.audit-report-button');
+    assert.equal(ui.query('.todo-filter, .todo-detail .audit-fragment'),null);
+    const input = ui.query('.todo-search input');
+    input.value = 'tail';
+    input.dispatchEvent(new ui.window.Event('input'));
+    assert.equal(ui.query('.todo-count').textContent,'1 / 193');
+    ui.click('.audit-issue:not([hidden]) .todo-row');
+    const details = ui.query('.todo-detail:not([hidden])');
+    assert.deepEqual(cells(details,'.todo-comparison dd'),['z'.repeat(5000) + 'tail','""']);
+    assert.equal(richRoot(details).querySelector('b').textContent,'part.192');
+    assert.equal(richRoot(details).querySelector('img,script'),null);
+    assert.equal(ui.window.bad,undefined);
+    assert.equal(ui.window.document.querySelectorAll('.todo-detail .audit-fragment').length,1);
+    const completed = platformEntry('ok','Demo');
+    completed.request._audit.postData = [{name:'ok',status:'passed'}];
+    ui.window.loadHAR(JSON.stringify({log:{entries:[completed,platformEntry('empty','Demo')]}}));
+    for (const index of [0,1]) {
+        ui.click('.request-items [index="' + index + '"] .audit-report-button');
+        assert.equal(ui.query('.todo-empty').textContent,'暂无待办');
+        assert.equal(ui.query('.todo-filter, .todo-search, .todo-table, .audit-meta .audit-verdict'),null);
+        assert.equal(ui.query('.audit-dialog .audit-stats strong')?.textContent, index ? undefined : '1');
+        ui.click('.audit-close');
+    }
 });
 
 

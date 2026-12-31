@@ -93,6 +93,7 @@ function renderHarEditor(panel, document, context) {
 			<link rel="stylesheet" href="${asset('analyzer.css')}">
 			<link rel="stylesheet" href="${asset('audit.css')}">
 			<link href="${codicons}" rel="stylesheet" />
+			<link rel="stylesheet" href="${asset('request-report.css')}">
 		</head>
 		<body>
 			<script>window.harSource = ${JSON.stringify(harUri.toString())};</script>

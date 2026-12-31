@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { display, stringify, statusText, label, countKey } = require('./audit-data');
+const { display, stringify, own, statusText, label, countKey } = require('./audit-data');
 const { element } = require('../dom');
 const { renderFragment } = require('./audit-fragment');
 const { highlightTree, classHighlighter } = require('@lezer/highlight');
@@ -30,9 +30,14 @@ function warnings(parent, messages) {
     for (const text of messages) list.append(element('div', '', text));
     parent.append(list);
 }
+const statusIcons = {
+    passed:'pass', failed:'error', unaudited:'question', unauditable:'circle-slash', error:'warning'
+};
+
 function verdict(status) {
     const el = element('span', 'audit-verdict', label(status));
     el.dataset.status = typeof status === 'string' ? status : '';
+    if (own(statusIcons, el.dataset.status)) el.prepend(icon(statusIcons[status]));
     return el;
 }
 function stats(values, title) {

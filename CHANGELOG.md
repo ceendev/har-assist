@@ -2,6 +2,15 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.39
+
+- Review a request's outstanding audit items in a compact, searchable table.
+  Filter by result and compare captured and expected values side by side.
+  Original header and parameter positions distinguish duplicate names.
+- Expand an item for its full values, notes, inputs, algorithm and source paths.
+  Narrow editor groups show each comparison below its name. Requests with
+  only a request-level issue display the reason directly.
+
 ## 0.1.38
 
 - Show visible tooltips for **上下文**, **审计**, **区分大小写** and **清除搜索**

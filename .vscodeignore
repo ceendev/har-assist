@@ -18,6 +18,7 @@
 !dist/webview/content-viewer.css
 !dist/webview/audit.css
 !dist/webview/audit-report.css
+!dist/webview/request-report.css
 !dist/webview/panel.js
 
 # CodeMirror and its selected languages are bundled above. Only the icon font

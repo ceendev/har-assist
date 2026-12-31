@@ -32,6 +32,7 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 		'dist/webview/audit-worker.bundle.js',
 		'dist/webview/audit.css',
 		'dist/webview/audit-report.css',
+		'dist/webview/request-report.css',
 		'dist/webview/content-viewer.css',
 		'dist/webview/panel.js',
 		'resources/har-assist-icon.png',

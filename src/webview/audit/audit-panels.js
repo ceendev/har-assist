@@ -1,79 +1,10 @@
 /* eslint-env browser */
-const { record, display, displayValue, stringify, own } = require('./audit-data');
+const { record, display, stringify, own } = require('./audit-data');
 const { element } = require('../dom');
-const { icon, button, appendRich, warnings, verdict, stats, original, sourceView } = require('./audit-ui');
+const { icon, button, appendRich, warnings, original, sourceView } = require('./audit-ui');
 const { fileReport } = require('./audit-report');
+const { openReport, closeReport } = require('./request-report');
 const { javascriptLanguage } = require('@codemirror/lang-javascript');
-
-function showIssues(parent, issues, file) {
-    if (!issues.length) parent.append(element('p', 'audit-muted', '暂无待办'));
-    for (const {status, entry, item, node, pointer, fileLevel} of issues) {
-        const card = element('article', 'audit-issue');
-        const heading = element('div', 'audit-issue-title');
-        const ra = entry?.request?._audit;
-        const audit = node?.audit || ra;
-        const name = node ? display(node.name) : entry ? '整条请求' : fileLevel ? '文件' : '无法定位';
-        heading.append(verdict(status), element('strong', '', name));
-        if (item?.code) heading.append(element('code', '', display(item.code)));
-        card.append(heading);
-        if (pointer || item?.pointer) card.append(element('code', 'audit-pointer', display(pointer || item.pointer)));
-        if (node) {
-            const values = element('div', 'audit-compare');
-            values.append(element('span', '', '值 ' + displayValue(node.value)));
-            if (own(audit, 'expected')) values.append(element('span', '', '预期值 ' + displayValue(audit.expected)));
-            card.append(values);
-        }
-        const scope = {file, entry, node, audit: audit || file.log._audit};
-        appendRich(card, audit?.information, scope);
-        if (item?.information !== audit?.information) appendRich(card, item?.information, scope);
-        parent.append(card);
-    }
-}
-function closeReport() {
-    const dialog = document.querySelector('.audit-dialog');
-    if (!dialog) return;
-    if (dialog.open && dialog.close) dialog.close();
-    dialog.remove();
-    document.removeEventListener('keydown', dialogKeys);
-}
-function dialogKeys(e) {
-    if (e.key === 'Escape') { e.preventDefault(); closeReport(); }
-}
-function openReport(file, result) {
-    closeReport();
-    const {entry, counts, issues, index} = result;
-    const ra = entry.request._audit;
-    const dialog = element('dialog', 'audit-dialog');
-    const header = element('div', 'audit-dialog-header');
-    const close = button('audit-close', '×', closeReport);
-    close.setAttribute('aria-label', '关闭报告');
-    const title = element('h2', '', '请求报告 · ' + (typeof ra?.name === 'string' ? ra.name : '#' + (index + 1)));
-    title.id = 'request-report-title';
-    dialog.setAttribute('aria-labelledby', title.id);
-    header.append(title, close);
-    dialog.append(header);
-    const meta = element('div', 'audit-meta');
-    if (ra?.status) meta.append(verdict(ra.status));
-    meta.append(element('span', '', [ra?.id, result.platform, result.platformVersion].filter(x => typeof x === 'string' && x).join(' · ')));
-    dialog.append(meta, element('code', 'audit-pointer', entry.request.method + ' ' + entry.request.url));
-    const scope = {file, entry, audit:ra};
-    appendRich(dialog, ra?.description, scope);
-    if (!issues.some(issue => !issue.node)) appendRich(dialog, ra?.information, scope);
-    warnings(dialog, result.warnings);
-    dialog.append(element('h3', '', '字段统计'), stats(counts, '字段统计'), element('h3', '', '待办 · ' + issues.length));
-    showIssues(dialog, issues, file);
-    dialog.addEventListener('cancel', closeReport);
-    dialog.addEventListener('click', e => {
-        if (e.target !== dialog) return;
-        const box = dialog.getBoundingClientRect();
-        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeReport();
-    });
-    document.body.append(dialog);
-    document.addEventListener('keydown', dialogKeys);
-    if (dialog.showModal) dialog.showModal();
-    else dialog.setAttribute('open', '');
-    close.focus();
-}
 
 function prepareReports(file, host) {
     closeReport();

@@ -189,6 +189,33 @@ function inspectRequest(file, entry, index) {
     if (record(ra) || result.fields.size) return result;
 }
 
+// Use the same validated field map as the Inspector. Pair indices distinguish
+// repeated query/header names, and the raw pointer is always available in details.
+function fieldLocation(request, node) {
+    const parts = node.pointer.split('/children/');
+    let pointer = parts[0];
+    const first = request.fields.get(pointer);
+    const pair = /^\/(headers|queryString)\/(\d+)\/_audit$/.exec(pointer);
+    let source = 'body', location = '请求体', name = display(first.name);
+    if (pair) {
+        const index = '[' + pair[2] + ']';
+        source = pair[1] + index;
+        location = (pair[1] === 'headers' ? '请求头 ' : '参数 ') + index;
+    } else if (pointer.startsWith('/_audit/url/')) {
+        source = 'url';
+        location = 'URL';
+        name = pointer.split('/').pop();
+    }
+    for (const index of parts.slice(1)) {
+        pointer += '/children/' + index;
+        const child = request.fields.get(pointer);
+        name += child?.name == null ? '[' + index + ']' : '.' + display(child.name);
+    }
+    const path = source + '.' + name;
+    if (source === 'url' && parts.length === 1) name = display(node.name);
+    return {path, location, name};
+}
+
 function checkReport(file, report) {
     const before = file.warnings.length;
     const warn = text => file.warnings.push(text);
@@ -257,4 +284,4 @@ function inspectLog(log) {
     return file;
 }
 
-module.exports = { record, list, own, statusText, label, display, displayValue, groupsFor, childFields, inspectLog, countKey, parseAuditJSON, readCapture, stringify };
+module.exports = { record, list, own, statusText, label, display, displayValue, groupsFor, childFields, fieldLocation, inspectLog, countKey, parseAuditJSON, readCapture, stringify };
