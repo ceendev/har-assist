@@ -2,6 +2,18 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.40
+
+- Open context and audit tabs with the source HAR tab's name. Filter the
+  report's issue list by platform, version and status together.
+- Inspect captured request body fields in their original order in both the
+  Inspector and detached views. Match audit details to the captured values,
+  including nested JSON, repeated form fields and large numeric identifiers.
+- With a file report, see **审计缺失** separately from **未审计** for the
+  host, path segments, query parameters, headers and body fields. Request
+  dialogs and the visual file report count these gaps locally. The original
+  report and its references stay intact.
+
 ## 0.1.39
 
 - Review a request's outstanding audit items in a compact, searchable table.

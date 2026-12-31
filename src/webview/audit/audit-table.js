@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { display, displayValue, label, childFields } = require('./audit-data');
+const { display, displayValue, label, childFields, validStatus } = require('./audit-data');
 const { renderNoteCell } = require('./audit-hover');
 const { element } = require('../dom');
 
@@ -96,15 +96,19 @@ function renderTable(container, nodes, scope) {
             for (let i = children.length - 1; i >= 0; i--) stack.push({node: children[i], depth: depth + 1});
         } else name.classList.add('audit-leaf');
         name.append(element('span', '', display(node.name)));
-        row.insertCell().textContent = displayValue(node.value);
+        const value = row.insertCell();
+        if (node.children?.length && typeof node.value === 'object' && node.value !== null) {
+            value.append(element('span','audit-muted',children.length + (Array.isArray(node.value) ? ' 个元素' : ' 个字段')));
+        } else value.textContent = displayValue(node.value);
         row.insertCell().textContent = displayValue(a.expected);
         row.insertCell().textContent = display(a.ownership);
         const context = { ...scope, node, audit:node.audit };
         for (const text of [a.description, a.inputs, a.algorithm, a.information]) {
             renderNoteCell(row.insertCell(), text, context);
         }
-        const result = element('span', 'audit-verdict', label(a.status));
-        result.dataset.status = typeof a.status === 'string' ? a.status : '';
+        const status = node.missing ? 'missing' : validStatus(a.status) ? a.status : '';
+        const result = element('span', 'audit-verdict', label(status));
+        result.dataset.status = status;
         row.insertCell().append(result);
     }
     viewport.append(table);

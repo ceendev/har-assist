@@ -213,6 +213,16 @@
 .issue-counts { display: flex; color: var(--audit-muted); flex-wrap: wrap; align-items: center; gap: 8px; }
 .issue-counts strong { color: var(--vscode-editor-foreground, #24292f); font-weight: 500; }
 .issue-toolbar { row-gap: 10px; }
+.issue-toolbar .platform-filter { display: flex; flex: 0 1 150px; min-width: 0; }
+.issue-toolbar .platform-toggle {
+    height: 34px; border: 1px solid var(--audit-border); border-radius: 5px;
+    background: var(--vscode-dropdown-background, var(--audit-bg));
+    color: var(--vscode-dropdown-foreground, inherit);
+}
+.issue-toolbar .platform-toggle:is(.selected,[aria-expanded=true]) { border-color: var(--focus); }
+.issue-toolbar .platform-menu { position: fixed; z-index: 5; overflow: auto; overscroll-behavior: contain; }
+.issue-toolbar .platform-heading { border-bottom: 1px solid var(--audit-border); }
+.issue-toolbar .platform-reset { color: var(--active); }
 .issue-filters {
     display: flex; flex-wrap: wrap; gap: 2px;
     border: 1px solid var(--audit-border);
@@ -324,6 +334,9 @@
     .report-summary header { padding: 8px 12px; }
     .report-summary .audit-stats { padding-block: 9px; }
     .report-summary .audit-stats strong { font-size: 19px; }
+    .issue-toolbar .platform-filter { margin-left: auto; flex-basis: clamp(100px, 27vw, 160px); }
+    .issue-filters { order: 1; flex: 1 0 100%; box-sizing: border-box; }
+    .audit-panel .issue-filter { flex: 1 1 auto; padding-inline: 5px; }
 }
 @media (max-width: 780px) {
     .audit-panel { --gap: 12px; }
@@ -356,8 +369,6 @@
     .coverage-card { padding: 10px; column-gap: 9px; }
     .coverage-card .codicon { width: 29px; height: 29px; font-size: 17px; border-radius: 6px; }
     .coverage-count strong { font-size: 22px; }
-    .issue-filters { flex: 1 0 100%; box-sizing: border-box; }
-    .audit-panel .issue-filter { flex: 1 1 auto; padding-inline: 5px; }
 }
 @media (max-width: 550px) {
     .issue-row {
@@ -384,6 +395,9 @@
     .report-summary .audit-verdict { font-size: 12px; gap: 2px; }
     .report-summary .audit-verdict .codicon { display: none; }
     .issue-filters { gap: 1px; }
+    .issue-filters:has([data-issue-filter=missing]) {
+        display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+    }
     .audit-panel .issue-filter { padding-inline: 4px; gap: 3px; }
 }
 @media (max-width: 340px) {
@@ -400,6 +414,7 @@
     .request-coverage { gap: 5px; }
     .coverage-card { padding: 9px 6px; column-gap: 3px; }
     .issue-toolbar { gap: 6px; }
+    .issue-counts { flex: 1 1 56px; gap: 0 6px; }
 }
 
 @media (max-width: 365px) {

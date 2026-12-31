@@ -1,5 +1,6 @@
 // Audit nodes keep their original HAR array position, even if a name and value repeat.
 const { parse, stringify, isSafeNumber, isLosslessNumber, LosslessNumber, isNumber } = require('lossless-json');
+const { alignObserved, pathRows } = require('./audit-observed');
 const record = value => value && typeof value === 'object' && !Array.isArray(value) && !isLosslessNumber(value);
 function parseAuditJSON(text) {
     // Keep the native parser for ordinary captures. Retain only numbers that
@@ -32,7 +33,9 @@ const own = (obj, key) => obj != null && Object.prototype.hasOwnProperty.call(ob
 const statusText = {
     passed: '通过', failed: '未通过', unaudited: '未审计', unauditable: '无法审计', error: '审计异常'
 };
-const label = key => typeof key === 'string' && own(statusText, key) ? statusText[key] : '—';
+const validStatus = value => typeof value === 'string' && own(statusText, value);
+// "missing" is a reader finding, never a valid HAR Audit 1.0 status.
+const label = key => key === 'missing' ? '审计缺失' : validStatus(key) ? statusText[key] : '—';
 function display(value) {
     if (value === undefined) return '—';
     if (value === '') return '""';
@@ -54,35 +57,35 @@ function pairs(array, base) {
         base + '/' + i + '/_audit', p?.name, p?.value));
 }
 function childFields(node) {
-    return fields(node.audit?.children, node.pointer + '/children');
+    return node.children || fields(node.audit?.children, node.pointer + '/children');
 }
-function groupsFor(entry) {
-    const { request, response } = entry;
-    const ra = request._audit;
-    const url = String(request.url || '');
-    const path = url.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i, '').split(/[?#]/, 1)[0];
-    const group = (key, fallback, value) => {
-        const a = ra?.url?.[key];
-        return record(a) ? [field(a, '/_audit/url/' + key, a.name ?? fallback, own(a, 'value') ? a.value : value)] : [];
-    };
-    let host;
-    try { host = new URL(url, url.startsWith('//') ? 'https://example.invalid' : undefined).host; }
-    catch (_) { host = undefined; }
+function groupsFor({response}, result) {
+    // A response may supply display-only extensions even with no request audit.
+    if (result) return result.groups;
     return {
-        requestHost: group('host', '主机', host),
-        requestPath: group('path', '路径', path),
+        'obj.response.headers': pairs(response?.headers, '/headers'),
+        response: fields(response?._audit?.content, '/_audit/content')
+    };
+}
+function producerGroups(entry) {
+    const { request } = entry;
+    const ra = request._audit;
+    const group = (key, fallback) => {
+        const a = ra?.url?.[key];
+        return record(a) ? [field(a, '/_audit/url/' + key, nonempty(a.name) ? a.name : fallback)] : [];
+    };
+    return {
+        requestHost: group('host', '主机'),
+        requestPath: group('path', '路径'),
         'obj.request.queryString': pairs(request.queryString, '/queryString'),
         'obj.request.headers': pairs(request.headers, '/headers'),
         request: fields(ra?.postData, '/_audit/postData'),
-        // Forward-compatible display only. Protocol 1.0 counts request fields only.
-        'obj.response.headers': pairs(response?.headers, '/headers'),
-        response: fields(response?._audit?.content, '/_audit/content')
+        ...groupsFor(entry)
     };
 }
 
 
 const nonempty = value => typeof value === 'string' && value.trim() !== '';
-const validStatus = value => typeof value === 'string' && own(statusText, value);
 const countKey = status => status === 'error' ? 'errors' : status;
 const counts = () => ({ passed: 0, failed: 0, unaudited: 0, unauditable: 0, errors: 0 });
 const richFields = ['description', 'inputs', 'algorithm', 'information'];
@@ -124,10 +127,10 @@ function validateArray(obj, key, path, warn) {
 
 function inspectRequest(file, entry, index) {
     const req = entry.request;
-    if (!req || (!own(req, '_audit') && ![req.headers, req.queryString].some(items =>
+    if (!req || (!own(file.log,'_audit') && !own(req, '_audit') && ![req.headers, req.queryString].some(items =>
         list(items).some(p => own(p, '_audit'))))) return;
     const ra = req._audit;
-    const result = { index, entry, counts: counts(), issues: [], fields: new Map(), warnings: [] };
+    const result = { index, entry, counts: counts(), issues: [], missing: [], fields: new Map(), warnings: [] };
     result.platform = nonempty(ra?.platform) ? ra.platform.trim() : '';
     result.platformVersion = result.platform && nonempty(ra.platformVersion) ? ra.platformVersion.trim() : '';
     const warn = message => {
@@ -163,7 +166,8 @@ function inspectRequest(file, entry, index) {
             if (own(item, '_audit') && !record(item._audit)) warn('/' + key + '/' + i + '/_audit 应为对象');
         });
     }
-    const groups = groupsFor(entry);
+    const groups = producerGroups(entry);
+    result.groups = groups;
     // Build pointers from the original positions. Only these canonical pointers
     // can be valid in 1.0, so references cannot traverse arbitrary JSON keys.
     const stack = [groups.requestHost, groups.requestPath, groups['obj.request.queryString'],
@@ -186,12 +190,14 @@ function inspectRequest(file, entry, index) {
         const children = childFields(node);
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
-    if (record(ra) || result.fields.size) return result;
+    result.provided = !!(record(ra) || result.fields.size);
+    if (result.provided || own(file.log,'_audit')) return result;
 }
 
 // Use the same validated field map as the Inspector. Pair indices distinguish
 // repeated query/header names, and the raw pointer is always available in details.
 function fieldLocation(request, node) {
+    if (node.location) return { ...node.location };
     const parts = node.pointer.split('/children/');
     let pointer = parts[0];
     const first = request.fields.get(pointer);
@@ -267,7 +273,7 @@ function checkReport(file, report) {
 function inspectLog(log) {
     const report = log._audit;
     const file = {
-        log, warnings: [], requests: [], issues: [], ids: new Map(), invalid: new WeakSet(), requestCounts: counts(),
+        log, warnings: [], requests: [], issues: [], missing: [], ids: new Map(), invalid: new WeakSet(), requestCounts: counts(),
         summary: { requests: log.entries.length, ...counts() },
         supported: !own(report, 'version') || report.version === '1.0'
     };
@@ -281,7 +287,13 @@ function inspectLog(log) {
     file.requests = log.entries.map((entry, i) => inspectRequest(file, entry, i));
     if (record(report)) checkReport(file, report);
     else if (own(log, '_audit')) file.warnings.push('log._audit 应为对象');
+    // Only producer conclusions participate in protocol and pointer validation.
+    for (const request of file.requests) {
+        if (!request) continue;
+        alignObserved(request, own(log, '_audit'));
+        for (const issue of request.missing) file.missing.push(issue);
+    }
     return file;
 }
 
-module.exports = { record, list, own, statusText, label, display, displayValue, groupsFor, childFields, fieldLocation, inspectLog, countKey, parseAuditJSON, readCapture, stringify };
+module.exports = { record, list, own, statusText, validStatus, label, display, displayValue, groupsFor, pathRows, childFields, fieldLocation, inspectLog, countKey, parseAuditJSON, readCapture, stringify };

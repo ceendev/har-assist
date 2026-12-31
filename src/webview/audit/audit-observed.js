@@ -1,0 +1,202 @@
+// The producer's pointer index and the captured field tree serve different
+// purposes. Join them without ever adding fields to the original HAR.
+const { jsonLanguage } = require('@codemirror/lang-json');
+const { LosslessNumber, isSafeNumber, stringify } = require('lossless-json');
+const { describe } = require('../viewer/body-data');
+
+function jsonRows(text) {
+    // A syntax tree retains order, duplicate keys and original number tokens.
+    const tree = jsonLanguage.parser.parse(text);
+    function read(token, name) {
+        const array = token.name === 'Array';
+        if (!array && token.name !== 'Object') {
+            const raw = text.slice(token.from,token.to);
+            const value = token.name === 'Number' && !isSafeNumber(raw) ? new LosslessNumber(raw) : JSON.parse(raw);
+            return {name,value};
+        }
+        const children = [];
+        for (let part = token.firstChild.nextSibling; part; part = part.nextSibling) {
+            if (part.name === ',') continue;
+            if (part.name === ']' || part.name === '}') break;
+            if (array) children.push(read(part,'[' + children.length + ']'));
+            else {
+                const key = part.firstChild;
+                children.push(read(part.lastChild, JSON.parse(text.slice(key.from,key.to))));
+            }
+        }
+        const value = array ? children.map(x => x.value) : Object.fromEntries(children.map(x => [x.name,x.value]));
+        return {name,value,children};
+    }
+    tree.iterate({enter(node) { if (node.type.isError) throw new SyntaxError('Invalid JSON'); }});
+    const root = tree.topNode.firstChild;
+    const node = read(root,'$body');
+    return {rows:node.children || [node],array:root.name === 'Array'};
+}
+
+function bodyRows(request) {
+    const post = request.postData;
+    if (Array.isArray(post?.params) && post.params.length) {
+        const rows = post.params.filter(p => typeof p?.name === 'string').map(p =>
+            ({name:p.name,value:p.value === undefined ? p.fileName : p.value}));
+        return {rows,form:true};
+    }
+    if (!post || typeof post.text !== 'string' || !post.text) return {rows:[]};
+    const header = Array.isArray(request.headers) && request.headers.find(p => String(p?.name).toLowerCase() === 'content-type');
+    const mime = post.mimeType || header?.value || '';
+    const text = post.encoding === 'base64' ? describe(post.text,mime,post.encoding).text : post.text;
+    // A recorder may save decoded JSON while retaining the wire Content-Type.
+    if (/^\s*[[{]/.test(text) || /json/i.test(mime)) {
+        try { return jsonRows(text); }
+        catch (_) { /* A form key such as [user] can also start with '['. */ }
+    }
+    if (/^application\/x-www-form-urlencoded\b/i.test(mime)) {
+        return {rows:Array.from(new URLSearchParams(text), ([name,value]) => ({name,value}))};
+    }
+    return {rows:[{name:'$body',value:text}]};
+}
+
+function keyPart(name) {
+    return !name || /[.[\]"\\]/.test(name) ? '[' + JSON.stringify(name) + ']' : '.' + name;
+}
+
+function observe(result, node, location, coverage) {
+    node.location = location;
+    if (coverage && !node.children?.length && (!node.audit || !Object.keys(node.audit).length)) {
+        node.missing = true;
+        result.missing.push({status:'missing', entry:result.entry, index:result.index, node});
+    }
+    return node;
+}
+
+function matchBody(result, rows, audits, base, parent, coverage, array = false, indexed) {
+    const byName = new Map();
+    const counts = new Map();
+    const positions = new Map();
+    for (const row of rows) counts.set(row.name,(counts.get(row.name) || 0) + 1);
+    if (Array.isArray(audits)) audits.forEach((audit,i) => {
+        const node = result.fields.get(base + '/' + i);
+        if (!node) return;
+        const key = audit.name ?? (array ? '[' + i + ']' : undefined);
+        if (!byName.has(key)) byName.set(key,[]);
+        byName.get(key).push(node);
+    });
+    return rows.map(({name,value,children}) => {
+        const candidates = byName.get(name) || indexed?.(name) || [];
+        const duplicate = counts.get(name) > 1;
+        const index = positions.get(name) || 0;
+        positions.set(name,index + 1);
+        // A partial audit of repeated names may describe a later occurrence.
+        // Reserve explicit values for matching rows before falling back to order.
+        let match = 0;
+        if (duplicate && candidates.length) {
+            const raw = stringify(value);
+            match = candidates.findIndex(n => stringify(n.value) === raw);
+            if (match < 0) match = candidates.findIndex(n => n.value === undefined);
+        }
+        const node = match < 0 ? {} : candidates.splice(match,1)[0] || {};
+        node.name = name;
+        node.value = value;
+        const path = parent + (array ? name : keyPart(name)) + (duplicate ? '[' + index + ']' : '');
+        // A writer may label array items "items[0]" at the parent level.
+        // Derive that key from the captured array; a literal sibling wins.
+        const indexedItem = Array.isArray(value) && !node.audit && !duplicate
+            ? suffix => !counts.has(name + suffix) && byName.get(name + suffix) : undefined;
+        node.children = children?.length ? matchBody(result,children,node.audit?.children,
+            node.pointer + '/children',path,coverage,Array.isArray(value),indexedItem) : [];
+        return observe(result,node,{path,location:'请求体',name:path.slice(4).replace(/^\./,'')},coverage);
+    });
+}
+
+// Preserve dot segments, empty segments and encoded slashes exactly as recorded.
+function recordedPath(url) {
+    return String(url || '').replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i, '').split(/[?#]/, 1)[0];
+}
+function pathRows(url) {
+    const path = recordedPath(url);
+    if (!path.startsWith('/') || path === '/') return [];
+    return path.slice(1).split('/').map((value,i) => ({name:String(i + 1),value}));
+}
+
+function alignURL(result, coverage) {
+    const {groups, entry:{request}} = result;
+    const url = String(request.url || '');
+    let host;
+    try { host = new URL(url, url.startsWith('//') ? 'https://example.invalid' : undefined).host; }
+    catch (_) { /* Relative URLs have no observed host. */ }
+    if (host && (coverage || groups.requestHost.length)) {
+        const node = groups.requestHost[0] || {name:'主机'};
+        node.value = host;
+        groups.requestHost = [observe(result,node,{path:'url.host',location:'URL',name:node.name},coverage)];
+    }
+
+    const parent = groups.requestPath[0];
+    if (!parent && !coverage) return;
+    const rows = pathRows(url);
+    const assigned = new Map();
+    const children = parent?.audit.children;
+    if (Array.isArray(children)) children.forEach((child,i) => {
+        const node = result.fields.get(parent.pointer + '/children/' + i);
+        if (!node) return;
+        // An explicit segment index survives a partial export. A named segment
+        // can also be located by its unique recorded value.
+        const explicit = typeof child.name === 'string' && /^(?:segment)?\[(\d+)\]$/.exec(child.name);
+        let pos = explicit ? Number(explicit[1]) : i;
+        if (!explicit && typeof child.value === 'string' && child.value !== rows[i]?.value) {
+            const matches = rows.flatMap((row,n) => row.value === child.value ? [n] : []);
+            if (matches.length !== 1) return;
+            pos = matches[0];
+        }
+        if (rows[pos] && !assigned.has(pos)) assigned.set(pos,node);
+    });
+    const segments = rows.map(({value},i) => {
+        const node = assigned.get(i) || {};
+        if (typeof node.name !== 'string' || !node.name.trim()) node.name = '第 ' + (i + 1) + ' 段';
+        node.value = value;
+        return observe(result,node,{path:'url.path.children[' + i + ']',location:'路径',name:node.name},coverage);
+    });
+    if (parent) {
+        parent.value = recordedPath(url);
+        parent.children = segments;
+    } else groups.requestPath = segments;
+}
+
+function alignPairs(result, key) {
+    const {request} = result.entry;
+    let pairs = Array.isArray(request[key]) ? request[key] : [];
+    if (key === 'queryString' && !pairs.length) {
+        const url = String(request.url || '').split('#',1)[0];
+        const start = url.indexOf('?');
+        if (start >= 0) pairs = Array.from(new URLSearchParams(url.slice(start + 1)),([name,value]) => ({name,value}));
+    }
+    result.groups['obj.request.' + key] = pairs.flatMap((pair,i) => {
+        if (typeof pair?.name !== 'string') return [];
+        const node = result.fields.get('/' + key + '/' + i + '/_audit') || {name:pair.name,value:pair.value};
+        const index = '[' + i + ']';
+        const location = (key === 'headers' ? '请求头 ' : '参数 ') + index;
+        return [observe(result,node,{path:key + index + keyPart(pair.name),location,name:pair.name},true)];
+    });
+}
+
+function alignObserved(result, coverage) {
+    const {request} = result.entry;
+    alignURL(result,coverage);
+    if (coverage) {
+        alignPairs(result,'queryString');
+        alignPairs(result,'headers');
+    }
+    let audits = request._audit?.postData;
+    if (!coverage && !Array.isArray(audits)) return;
+    const {rows,array,form} = bodyRows(request);
+    let base = '/_audit/postData';
+    if (array && Array.isArray(audits)) {
+        const wrapper = audits.findIndex(a => a?.name === '$body' && Array.isArray(a.children));
+        if (wrapper !== -1) {
+            base += '/' + wrapper + '/children';
+            audits = audits[wrapper].children;
+        }
+    }
+    result.groups.request = matchBody(result,rows,audits,base,'body',coverage,array);
+    if (form) result.groups['obj.request.postData.params'] = result.groups.request;
+}
+
+module.exports = { alignObserved, pathRows };

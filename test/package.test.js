@@ -30,6 +30,7 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 		'dist/webview/analyzer.css',
 		'dist/webview/components.bundle.js',
 		'dist/webview/audit-worker.bundle.js',
+		'dist/webview/platform-filter.css',
 		'dist/webview/audit.css',
 		'dist/webview/audit-report.css',
 		'dist/webview/request-report.css',

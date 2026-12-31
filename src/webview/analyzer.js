@@ -67,18 +67,6 @@ function getStatusGroup(status) {
     return Math.floor(statusCode / 100) + "xx";
 }
 
-function getRequestPathRows(url) {
-    // Extract the recorded path without URL normalization or percent-decoding:
-    // dot segments, encoded slashes and empty segments can be meaningful.
-    var path = String(url || "").replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i, "").split(/[?#]/, 1)[0];
-    if (!path.startsWith("/") || path == "/") {
-        return [];
-    }
-    return path.slice(1).split("/").map(function (value, index) {
-        return { name: String(index + 1), value: value };
-    });
-}
-
 function getContentGroup(mimeType) {
     var normalizedMimeType = String(mimeType || "").toLowerCase().split(";", 1)[0].trim();
     if (normalizedMimeType.startsWith("image/")) {
@@ -1115,7 +1103,7 @@ function selectReq(index) {
         $(this).text(round(getNested($(this).attr("data")), $(this).attr("round")));
     });
     selectedAudit = auditFile?.supported
-        ? window.HarAudit.groupsFor(selectedReq.obj) : {};
+        ? window.HarAudit.groupsFor(selectedReq.obj, auditFile.requests[selectedReq.index]) : {};
     $(".inspector-section.has-audit-table").removeClass("has-audit-table");
     $("*[data-table]").html("").removeClass("with-audit");
     $("*[data-table]").each(function () {
@@ -1428,7 +1416,7 @@ function addRequestItem(reqItem) {
         "time": reqItem.time,
         "fullURL": reqItem.request.url,
         "requestHost": domain ? [{ name: "主机", value: domain }] : [],
-        "requestPath": getRequestPathRows(reqItem.request.url),
+        "requestPath": window.HarAudit.pathRows(reqItem.request.url),
         "comments": {
             entry: readComment(reqItem.comment),
             request: readComment(reqItem.request.comment),

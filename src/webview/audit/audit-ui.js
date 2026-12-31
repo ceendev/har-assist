@@ -31,7 +31,7 @@ function warnings(parent, messages) {
     parent.append(list);
 }
 const statusIcons = {
-    passed:'pass', failed:'error', unaudited:'question', unauditable:'circle-slash', error:'warning'
+    passed:'pass', failed:'error', unaudited:'question', unauditable:'circle-slash', error:'warning', missing:'circle-large-outline'
 };
 
 function verdict(status) {
@@ -40,13 +40,19 @@ function verdict(status) {
     if (own(statusIcons, el.dataset.status)) el.prepend(icon(statusIcons[status]));
     return el;
 }
-function stats(values, title) {
+function stats(values, title, missing = 0) {
     const group = element('div', 'audit-stats');
     group.setAttribute('aria-label', title);
-    for (const status of Object.keys(statusText)) {
+    const statuses = Object.keys(statusText);
+    if (missing) {
+        statuses.push('missing');
+        group.classList.add('has-missing');
+    }
+    for (const status of statuses) {
         const item = element('div');
         item.dataset.status = status;
-        item.append(element('strong', '', display(values?.[countKey(status)])), verdict(status));
+        const count = status === 'missing' ? missing : values?.[countKey(status)];
+        item.append(element('strong', '', display(count)), verdict(status));
         group.append(item);
     }
     return group;

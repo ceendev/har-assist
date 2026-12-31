@@ -39,6 +39,7 @@ function loadScript(consoleApi = console) {
 		document: {},
 		fetch() { throw new Error('fetch should not run in this unit test'); },
 		window: {
+			HarAudit: require('../src/webview/audit/audit-data'),
 			addEventListener() {}
 		},
 		$: createJQueryStub(),

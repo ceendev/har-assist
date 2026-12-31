@@ -1,0 +1,94 @@
+.platform-filter {
+    position: relative;
+}
+
+.platform-filter[hidden] { display: none; }
+.platform-filter button { cursor: pointer; }
+.platform-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+    flex: 1 1 auto;
+    padding: 0 5px 0 10px;
+}
+.platform-summary {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.platform-toggle .codicon { font-size: 14px; }
+.platform-toggle.selected { border-color: var(--vscode-focusBorder); }
+.platform-toggle[aria-expanded="true"] .codicon { transform: rotate(180deg); }
+
+.platform-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 1;
+    box-sizing: border-box;
+    width: min(310px, 100vw - 24px);
+    color: var(--vscode-editorWidget-foreground, var(--vscode-editor-foreground));
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background, #fff));
+    border: 1px solid var(--vscode-widget-border, var(--vscode-editorGroup-border));
+    border-radius: 5px;
+    box-shadow: 0 3px 10px var(--vscode-widget-shadow, #0003);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.platform-heading, .platform-row, .platform-menu label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.platform-heading {
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--vscode-editorGroup-border);
+}
+.platform-heading strong, .platform-name { font-weight: 600; }
+.platform-menu button {
+    border: 0;
+    color: inherit;
+    background: transparent;
+    padding: 2px;
+    font-size: inherit;
+}
+.platform-menu .platform-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    color: var(--vscode-textLink-foreground);
+}
+.platform-reset[aria-pressed="false"] .codicon { visibility: hidden; }
+.platform-reset:hover { background: var(--vscode-list-hoverBackground, #8882); }
+.platform-options {
+    max-height: min(380px, 100vh - 120px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 4px;
+}
+.platform-group + .platform-group {
+    margin-top: 3px;
+    border-top: 1px solid var(--vscode-editorGroup-border);
+    padding-top: 3px;
+}
+.platform-row { gap: 2px; }
+.platform-row > label:only-child { margin-left: 26px; }
+.platform-menu .platform-expand { width: 24px; height: 26px; flex: none; font-size: 15px; }
+.platform-expand[aria-expanded="false"] { transform: rotate(-90deg); }
+.platform-menu label {
+    min-width: 0;
+    flex: 1;
+    cursor: pointer;
+    padding: 6px 8px 6px 2px;
+}
+.platform-menu label:hover, .platform-expand:hover {
+    background: var(--vscode-list-hoverBackground, #8882);
+    border-radius: 3px;
+}
+.platform-menu input { margin: 0; accent-color: var(--vscode-focusBorder); cursor: pointer; }
+.platform-versions { padding-left: 47px; }
+.platform-count { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }

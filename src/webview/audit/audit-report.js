@@ -1,6 +1,7 @@
 /* eslint-env browser */
 const { record, own, display, displayValue, statusText, countKey, label, fieldLocation, stringify } = require('./audit-data');
 const { element } = require('../dom');
+const { setupPlatformFilter } = require('../toolbar/platform-filter');
 const { icon, button, appendRich, warnings, verdict, stats, sourceView } = require('./audit-ui');
 const { jsonLanguage } = require('@codemirror/lang-json');
 
@@ -33,7 +34,7 @@ function reportHeader(file, report) {
 
 function requestCoverage(file) {
     const total = file.summary.requests;
-    const provided = file.requests.filter(Boolean).length;
+    const provided = file.requests.filter(r => r?.provided).length;
     const section = element('section','coverage-section');
     const cards = element('div','request-coverage');
     section.append(element('h3','','请求审计'),cards);
@@ -51,32 +52,35 @@ function requestCoverage(file) {
     return section;
 }
 
-function summarySection(title, values, description, requests = false) {
+function summarySection(title, values, description, requests = false, missing = 0) {
     const section = element('section','report-summary ' + (requests ? 'request-summary' : 'field-summary'));
     const heading = element('header');
     heading.append(element('h3','',title));
     const numbers = Object.keys(statusText).map(key => values?.[countKey(key)]);
     if (numbers.every(n => Number.isSafeInteger(n) && n >= 0)) {
-        const count = numbers.reduce((a,b) => a + b,0);
+        const count = numbers.reduce((a,b) => a + b,missing);
         heading.append(element('span','audit-muted',requests ? '有独立结论 ' + count + ' 次' : '共 ' + count + ' 项'));
     }
-    section.append(heading,stats(values,description));
+    section.append(heading,stats(values,description,missing));
     return section;
 }
 
 function groupIssues(file) {
     const groups = [];
     const matches = new Map();
-    for (const issue of file.issues) {
+    for (const issue of file.issues.concat(file.missing)) {
         const {status,entry,item,node,fileLevel} = issue;
-        const request = entry && file.ids.get(item.requestId);
+        // Locally observed gaps are already tied to their source entry, even
+        // when the producer omitted the entire request audit or repeated an ID.
+        const request = status === 'missing' ? file.requests[issue.index] : entry && file.ids.get(item.requestId);
         const audit = entry?.request?._audit;
         const level = fileLevel ? 'file' : !request ? 'unresolved' : node ? 'field' : 'request';
-        const name = request ? display(audit.name) : fileLevel ? '文件级异常' : '无法定位';
+        const named = typeof audit?.name === 'string' && audit.name.trim();
+        const name = request ? named || '请求 #' + (request.index + 1) : fileLevel ? '文件级异常' : '无法定位';
         const path = node ? fieldLocation(request,node).path : request ? '整条请求' : display(item?.pointer ?? item?.code);
         const owner = node?.audit?.ownership;
         // Never guess matches for file errors, bad pointers or anonymous requests.
-        const key = request && typeof audit.name === 'string' && audit.name.trim() && JSON.stringify([
+        const key = request && named && JSON.stringify([
             request.platform, request.platformVersion, name, level, path, issue.pointer, owner, status, item?.code
         ]);
         let group = key && matches.get(key);
@@ -92,11 +96,12 @@ function groupIssues(file) {
 
 function occurrence(file, {issue,request}) {
     const {entry,item,node,pointer} = issue;
-    const audit = node?.audit || entry?.request?._audit;
+    const audit = node ? node.audit : entry?.request?._audit;
     const hit = element('article','issue-occurrence');
     const heading = element('div','occurrence-meta');
     if (request) heading.append(element('strong','','#' + (request.index + 1)));
-    if (item?.requestId != null) heading.append(element('code','',display(item.requestId)));
+    const id = item?.requestId ?? entry?.request?._audit?.id;
+    if (id != null) heading.append(element('code','',display(id)));
     if (item?.code != null) heading.append(element('code','issue-code',display(item.code)));
     if (heading.childElementCount) hit.append(heading);
     if (pointer || item?.pointer != null) hit.append(element('code','audit-pointer',display(pointer || item.pointer)));
@@ -180,7 +185,8 @@ function issueList(file) {
     const filters = element('div','issue-filters');
     filters.setAttribute('role','group');
     filters.setAttribute('aria-label','按问题状态筛选');
-    bar.append(filters);
+    const platform = element('div','platform-filter');
+    bar.append(filters,platform);
     const table = element('table','issue-table');
     table.setAttribute('aria-label','问题清单');
     const header = table.createTHead().insertRow();
@@ -195,25 +201,37 @@ function issueList(file) {
         return row;
     });
     const options = ['all','failed','unaudited','unauditable','error'];
-    function filter(key) {
+    if (file.missing.length) options.push('missing');
+    const empty = element('div','issue-empty','没有符合筛选条件的问题');
+    let active = 'all';
+    const matches = setupPlatformFilter(groups.map(group => group.request),filter,platform);
+    function filter() {
         let shown = 0, hits = 0;
+        const totals = Object.fromEntries(options.map(key => [key,0]));
         groups.forEach((group,i) => {
-            rows[i].hidden = key !== 'all' && key !== group.status;
+            const match = !matches || matches(i);
+            if (match) { totals.all++; totals[group.status]++; }
+            rows[i].hidden = !match || (active !== 'all' && active !== group.status);
             if (!rows[i].hidden) { shown++; hits += group.hits.length; }
         });
+        empty.hidden = !!shown;
+        table.hidden = !shown;
         counts.replaceChildren(element('strong','',shown + ' 项'),element('span','audit-muted','共出现 ' + hits + ' 次'));
-        for (const b of filters.children) b.setAttribute('aria-pressed',String(b.dataset.issueFilter === key));
+        for (const b of filters.children) {
+            const key = b.dataset.issueFilter;
+            b.setAttribute('aria-pressed',String(key === active));
+            b.lastElementChild.textContent = totals[key];
+            b.disabled = key !== 'all' && totals[key] === 0;
+        }
     }
     for (const key of options) {
-        const n = key === 'all' ? groups.length : groups.filter(g => g.status === key).length;
-        const tab = button('issue-filter',key === 'all' ? '全部' : label(key),() => filter(key));
-        tab.append(element('span','',n));
+        const tab = button('issue-filter',key === 'all' ? '全部' : label(key),() => { active = key; filter(); });
+        tab.append(element('span'));
         tab.dataset.issueFilter = key;
-        tab.disabled = n === 0;
         filters.append(tab);
     }
-    section.append(table);
-    filter('all');
+    section.append(table,empty);
+    filter();
     return section;
 }
 
@@ -229,7 +247,7 @@ function fileReport(file) {
         warnings(visual,file.warnings);
         const totals = element('div','report-summaries');
         totals.append(summarySection('请求统计',file.requestCounts,'整条请求的独立结论',true));
-        totals.append(summarySection('字段统计',report.summary,'报告中的字段数'));
+        totals.append(summarySection('字段统计',report.summary,'报告字段及本地发现的审计缺失',false,file.missing.length));
         if (file.warnings.some(w => w.startsWith('summary.'))) {
             totals.append(summarySection('字段复核结果',file.summary,'根据字段树重新计算'));
         }

@@ -169,7 +169,7 @@ test('audited URL, header and parameter trees show nine direct columns and prese
     }
     const header = ui.query('.request-panel .page.show .audit-table');
     assert.deepEqual(cells(header, 'td:first-child'), ['Host', 'Content-Type', 'X-Label', 'X-Label']);
-    assert.deepEqual(cells(header, 'td:nth-child(9)'), ['—', '通过', '未审计', '通过']);
+    assert.deepEqual(cells(header, 'td:nth-child(9)'), ['审计缺失', '通过', '未审计', '通过']);
     ui.click('.request-panel .tab[name="参数"]');
     assert.deepEqual(cells(ui.query('.request-panel .page.show'), 'td:nth-child(2)'), ['new', 'new']);
     assert.deepEqual(cells(ui.query('.request-panel .page.show'), 'td:nth-child(9)'), ['通过', '未通过']);
@@ -194,6 +194,18 @@ test('audited URL, header and parameter trees show nine direct columns and prese
     ui.click('.inspector-maximize');
     assert.equal(tree.querySelector('col').style.width, (initialWidth + 52) + 'px');
     ui.click('.request-items [index="1"]');
+    assert.deepEqual(cells(ui.query('.request-path'),'td:nth-child(2)'),['orders']);
+    assert.deepEqual(cells(ui.query('.request-path'),'td:nth-child(9)'),['审计缺失']);
+    for (const key of ['requestHost','obj.request.queryString','obj.request.headers']) {
+        const box = ui.query('[data-table="' + key + '"]');
+        const results = cells(box,'td:nth-child(9)');
+        assert.ok(results.length && results.every(x=>x==='审计缺失'));
+    }
+    assert.equal(ui.query('.response-panel .audit-table'),null);
+    const local = sample();
+    delete local._audit;
+    ui.window.loadHAR(JSON.stringify({log:local}));
+    ui.click('.request-items [index="1"]',true);
     assert.equal(ui.query('.request-inspector .audit-table'), null);
     assert.deepEqual(cells(ui.query('.request-path'), '.data-table-header > div'), ['序号','路径值']);
     assert.equal(ui.query('.request-path .data-table-column-resizer').getAttribute('role'), 'separator');
@@ -205,6 +217,10 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
     first.response._audit = { content: [{name:'ok', value:true, status:'passed'}] };
     first.response.headers[0]._audit = {status:'passed'};
     first.request._audit.postData[0].children[0].description = '</script><script>window.unsafe=1</script>';
+    const body = JSON.parse(first.request.postData.text);
+    body.order.amount = 87;
+    body.order.extra = {unsent:false};
+    first.request.postData.text = JSON.stringify(body);
     const ui = await showLog(t, log);
     ui.click('.request-items [index="0"]', true);
     ui.click('.response-panel .tab[name="响应头"]');
@@ -217,15 +233,18 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
         ui.click(parent + '[data-body-mode="audit"]');
         assert.ok(viewer.querySelector('.body-search').hidden);
         const names = source === 'request'
-            ? ['order','currency','quantity','amount','unitPrice','quantity','draw','date'] : ['ok'];
+            ? ['order','currency','quantity','amount','draw','date','extra','unsent'] : ['ok'];
         assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'),names);
         assert.deepEqual(cells(viewer,'th'), labels);
         if (source === 'request') {
+            assert.equal(viewer.querySelector('tbody tr:first-child td:nth-child(2)').textContent,'6 个字段');
+            assert.deepEqual(cells(viewer,'tbody tr:last-child td'),['unsent','false','—','—','—','—','—','—','审计缺失']);
+            assert.deepEqual(cells(viewer,'tbody tr:nth-child(4) td').slice(1,4),['87','100','复合字段']);
             ui.click(parent + '.har-body-viewer [data-depth="1"] .audit-toggle');
             ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
             assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order']);
             ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
-            assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order','currency','quantity','amount','draw','date']);
+            assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'),names.slice(0,-1));
         }
         ui.click(parent + '.har-body-viewer .body-viewer-tools', true);
         await Promise.all(ui.pending);
@@ -234,14 +253,19 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
         assert.equal(tab.window.bodyViewer.getMode(), 'audit');
         assert.deepEqual(cells(tab.query('#body-editor'),'th'), labels);
         assert.deepEqual(cells(tab.query('#body-editor'),'td:first-child'), names);
+        if (source === 'request') {
+            assert.equal(tab.query('tbody tr:last-child td:last-child').textContent,'审计缺失');
+            assert.equal(tab.query('tbody tr:nth-child(4) td:nth-child(2)').textContent,'87');
+        }
         tab.click('[data-body-mode="text"]');
         assert.equal(tab.window.bodyViewer.getText(), source === 'request' ? first.request.postData.text : first.response.content.text);
     }
     ui.click('.request-items [index="1"]');
-    assert.equal(ui.query('[data-body-mode="audit"]'),null);
+    assert.ok(ui.query('.request-panel [data-body-mode="audit"]'));
+    assert.equal(ui.query('.response-panel [data-body-mode="audit"]'),null);
 });
 
-test('audit rows keep root paths and otherwise empty body tabs available on either side', async t => {
+test('a root path verdict remains visible but audit-only rows never invent a request body', async t => {
     const plain = entry('', ''), audited = entry('', '');
     plain.request.url = audited.request.url = 'https://example.test/';
     delete audited.request.postData;
@@ -256,10 +280,9 @@ test('audit rows keep root paths and otherwise empty body tabs available on eith
     ui.click('.request-panel .tab[name="路径"]');
     assert.equal(ui.query('.request-path .inspector-section').hidden, false);
     assert.deepEqual(cells(ui.query('.request-path'), 'td:nth-child(2)'), ['/']);
-    for (const [source, name] of [['request','请求体'], ['response','响应体']]) {
-        ui.click('.' + source + '-panel .tab[name="' + name + '"]');
-        assert.deepEqual(cells(ui.query('.' + source + '-panel .page.show'), '[data-body-mode]'), ['审计']);
-    }
+    assert.equal(ui.query('.request-panel .tab[name="请求体"]'),null);
+    ui.click('.response-panel .tab[name="响应体"]');
+    assert.deepEqual(cells(ui.query('.response-panel .page.show'), '[data-body-mode]'), ['审计']);
     ui.click('.request-items [index="0"]');
     absent();
     assert.ok(ui.query('.request-panel .request-overview.show'));
@@ -277,7 +300,8 @@ test('a form without raw text still has an audited body and retains original par
     assert.deepEqual(cells(ui.query('.request-panel .page.show'),'[data-body-mode]'),['审计']);
     assert.deepEqual(cells(ui.query('.request-panel .page.show'),'td:first-child'),['tag']);
     ui.click('.request-panel .tab[name="参数"]');
-    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'.data-value'),['new']);
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'td:nth-child(2)'),['new']);
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'td:nth-child(9)'),['通过']);
 });
 
 
@@ -285,7 +309,7 @@ test('row reports are optional, sticky and open only the requested summary witho
     const ui = await showLog(t);
     assert.deepEqual(cells(ui.query('.request-list-header'),'[role=columnheader]').slice(-3),['耗时','状态','报告']);
     const buttons = '.request-items .request-report button';
-    assert.equal(ui.window.document.querySelectorAll(buttons).length,2);
+    assert.deepEqual(cells(ui.query('.request-items'),'.request-report button'),['6 项','14 项','3 项']);
     assert.equal(ui.window.getComputedStyle(ui.query('.request-items .request-report')).position,'sticky');
     ui.click(buttons);
     ui.click(buttons,true);
@@ -295,12 +319,12 @@ test('row reports are optional, sticky and open only the requested summary witho
     assert.ok(dialog);
     assert.match(dialog.textContent,/Create order/);
     assert.match(dialog.textContent,/Demo.*1\.0/);
-    assert.deepEqual(cells(dialog,'.audit-stats strong'),['7','2','1','1','1']);
-    assert.equal(dialog.querySelectorAll('.audit-issue').length,5);
+    assert.deepEqual(cells(dialog,'.audit-stats strong'),['7','2','1','1','1','1']);
+    assert.equal(dialog.querySelectorAll('.audit-issue').length,6);
     assert.match(dialog.textContent,/amount/);
     assert.deepEqual(cells(dialog,'.todo-table th'),['名称','位置','值','预期值','归属','审计结果']);
-    assert.deepEqual(cells(dialog,'.todo-row .todo-name'),['tag','X-Label','order.amount','order.draw','order.date']);
-    assert.deepEqual(cells(dialog,'.todo-row .todo-location'),['参数 [1]','请求头 [2]','请求体','请求体','请求体']);
+    assert.deepEqual(cells(dialog,'.todo-row .todo-name'),['tag','X-Label','order.amount','order.draw','order.date','Host']);
+    assert.deepEqual(cells(dialog,'.todo-row .todo-location'),['参数 [1]','请求头 [2]','请求体','请求体','请求体','请求头 [0]']);
     assert.equal(dialog.querySelector('.report-number').textContent,'#1');
     assert.equal(dialog.querySelector('.todo-detail:not([hidden])'),null);
     assert.doesNotMatch(dialog.textContent,/没有独立证据|\/_audit\/postData/);
@@ -308,6 +332,22 @@ test('row reports are optional, sticky and open only the requested summary witho
     assert.match(dialog.textContent,/没有独立证据/);
     ui.click('.audit-dialog .audit-close');
     assert.equal(ui.query('.audit-dialog[open]'),null);
+    ui.click('.request-items [index="1"] .request-report button');
+    assert.equal(ui.query('.todo-count').textContent,'14');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','0','0','0','0','13']);
+    assert.deepEqual(cells(ui.query('.todo-filter'),'option'),['全部状态','未审计 (1)','审计缺失 (13)']);
+    ui.click('.todo-toggle');
+    assert.match(ui.query('.audit-dialog').textContent,/尚未配置重试请求的规则/);
+    ui.click('.audit-close');
+    ui.click('.request-items [index="2"] .request-report button');
+    assert.equal(ui.query('.todo-count').textContent,'3');
+    ui.click('.todo-toggle');
+    assert.match(ui.query('.todo-detail').textContent,/example.test.*url.host/);
+    assert.doesNotMatch(ui.query('.todo-detail').textContent,/引用路径|undefined/);
+    ui.click('.audit-close');
+    const local = sample();
+    delete local._audit;
+    ui.window.loadHAR(JSON.stringify({log:local}));
     ui.click('.request-items [index="1"] .request-report button');
     assert.equal(ui.query('.audit-dialog .audit-stats, .todo-filter, .todo-search, .todo-table'),null);
     assert.equal(ui.query('.todo-count').textContent,'1');
@@ -344,11 +384,14 @@ test('request report combines status and local search without resetting open det
         input.value = text;
         input.dispatchEvent(new ui.window.Event('input',{bubbles:true}));
     };
-    assert.deepEqual(cells(filter, 'option'), ['全部状态','未通过 (2)','未审计 (1)','无法审计 (1)','审计异常 (1)']);
+    assert.deepEqual(cells(filter, 'option'), ['全部状态','未通过 (2)','未审计 (1)','无法审计 (1)','审计异常 (1)','审计缺失 (1)']);
+    filter.value = 'missing';
+    filter.dispatchEvent(new ui.window.Event('change'));
+    assert.deepEqual(names(),['Host']);
     filter.value = 'failed';
     filter.dispatchEvent(new ui.window.Event('change'));
     assert.deepEqual(names(),['tag','order.amount']);
-    assert.equal(ui.query('.todo-count').textContent,'2 / 5');
+    assert.equal(ui.query('.todo-count').textContent,'2 / 6');
     search('复合字段');
     assert.deepEqual(names(),['order.amount']);
     const toggle = ui.query('.audit-issue:not([hidden]) .todo-toggle');
@@ -362,7 +405,7 @@ test('request report combines status and local search without resetting open det
     assert.equal(algorithm.textContent,'单价 × 数量');
     search('X-Label');
     assert.equal(ui.query('.todo-empty').hidden,false);
-    assert.equal(ui.query('.todo-count').textContent,'0 / 5');
+    assert.equal(ui.query('.todo-count').textContent,'0 / 6');
     search('SALE');
     assert.deepEqual(names(),['tag']);
     search('  参数  ');
@@ -380,7 +423,7 @@ test('request report combines status and local search without resetting open det
     ui.click('.audit-report-button');
     assert.equal(ui.query('.todo-search input').value,'');
     assert.equal(ui.query('.todo-filter').value,'');
-    assert.equal(ui.query('.todo-count').textContent,'5');
+    assert.equal(ui.query('.todo-count').textContent,'6');
 });
 
 test('request report keeps duplicate positions, typed values and whole-request outcomes distinct', async t => {
@@ -515,6 +558,7 @@ test('context opens on the left, audit on the right, each side is reused and the
     }
     const left = await openSide(t, ui, 'context');
     assert.deepEqual(ui.host.commands,['workbench.action.newGroupLeft']);
+    assert.equal(ui.host.panels.at(-1).title, 'fixture.har - [上下文]');
     assert.match(left.query('.audit-context').textContent,/app.*currency.*CNY.*order.*unitPrice.*50/s);
     assert.equal(left.query('.audit-context details').open,true);
     ui.click('[data-audit-panel="context"]');
@@ -523,12 +567,13 @@ test('context opens on the left, audit on the right, each side is reused and the
     assert.ok(ui.host.panels[1].revealed);
     const right = await openSide(t,ui,'audit');
     assert.deepEqual(ui.host.commands,['workbench.action.newGroupLeft','workbench.action.newGroupRight']);
+    assert.equal(ui.host.panels.at(-1).title, 'fixture.har - [审计]');
     assert.deepEqual(cells(right.query('.audit-panel'), '.audit-tabs > [role=tab]'),['报告','脚本']);
     const report = right.query('.file-report');
     assert.match(report.textContent,/订单请求审计/);
-    assert.equal(report.querySelectorAll('.audit-issue').length,6);
+    assert.equal(report.querySelectorAll('.audit-issue').length,23);
     assert.equal(report.querySelector('.audit-warnings'),null);
-    assert.deepEqual(cells(report,'.field-summary .audit-stats strong'),['7','2','1','1','1']);
+    assert.deepEqual(cells(report,'.field-summary .audit-stats strong'),['7','2','1','1','1','17']);
     assert.equal(report.querySelector('.audit-original'),null);
     right.click('[data-report-mode="raw"]');
     assert.deepEqual(JSON.parse(report.querySelector('.report-raw pre').textContent),sample()._audit);
@@ -542,6 +587,20 @@ test('context opens on the left, audit on the right, each side is reused and the
     assert.equal(ui.host.panels.length,4);
     await ui.host.main.webview.handler({action:'openAuditPanel',panel:'anything',auditLog:'{}'});
     assert.equal(ui.host.panels.length,4);
+});
+
+test('the HAR tab label is preferred over the basename and other open tabs', async () => {
+    const host = createHost();
+    const uri = {toString:()=>'https://har.test/fixture.har'};
+    host.window.tabGroups = {all:[{tabs:[
+        {label:'Other',input:{viewType:'har-assist.editor',uri:{toString:()=>'https://har.test/other.har'}}},
+        {label:'Text',input:{uri}},
+        {label:'支付流程 · Android',input:{viewType:'har-assist.editor',uri}}
+    ]}]};
+    for (const panel of ['context','audit']) {
+        await host.main.webview.handler({action:'openAuditPanel',panel,auditLog:JSON.stringify(sample())});
+    }
+    assert.deepEqual(host.panels.slice(1).map(p=>p.title),['支付流程 · Android - [上下文]','支付流程 · Android - [审计]']);
 });
 
 test('single file features open directly, with no unused sub-tabs, and partial or unknown reports cannot break HAR browsing', async t => {
@@ -586,12 +645,14 @@ test('large numeric identifiers stay exact in the field tree, detached body and 
     const log = sample(), id = '9223372036854775807';
     log._context[0].value = { id:'LARGE', nested:{decimal:'DECIMAL'}, code:id, literal:'<b>keep</b>' };
     log.entries[0].request._audit.postData = [undefined,null,'',false,0,'0','LARGE',id,'DECIMAL'].map((value,i) => ({name:'field' + i,value}));
+    log.entries[0].request.postData.text = '{"field1":null,"field2":"","field3":false,"field4":0,"field5":"0","field6":' + id +
+        ',"field7":"' + id + '","field8":1.123456789012345678901}';
     const host = createHost(), ui = {...await openDOM(t,host.main),host};
     ui.window.loadHAR(JSON.stringify({log}).replaceAll('"LARGE"',id).replaceAll('"DECIMAL"','1.123456789012345678901'));
     ui.click('.request-items [index="0"]',true);
     ui.click('.request-panel .tab[name="请求体"]');
     ui.click('.request-panel [data-body-mode="audit"]');
-    const values = ['—','null','""','false','0','"0"',id,'"' + id + '"','1.123456789012345678901'];
+    const values = ['null','""','false','0','"0"',id,'"' + id + '"','1.123456789012345678901'];
     assert.deepEqual(cells(ui.query('.request-panel .page.show'),'td:nth-child(2)'),values);
     ui.click('.request-panel .har-body-viewer .body-viewer-tools',true);
     await Promise.all(ui.pending);
@@ -771,8 +832,9 @@ test('broken extensions cannot disable ordinary browsing or execute handlers for
     const table = auditedBody(ui);
     assert.equal(richRoot(table.tBodies[0].rows[3].cells[6]).querySelector('button').disabled,true);
     ui.click('.request-panel .tab[name="主机"]');
-    assert.deepEqual(cells(ui.query('.request-host'),'.data-table-header > div'),['名称','值']);
-    assert.equal(ui.query('.request-host .data-row:not(.data-table-header) .data-value').textContent,'example.test');
+    assert.deepEqual(cells(ui.query('.request-host'),'th'),labels);
+    assert.equal(ui.query('.request-host td:nth-child(2)').textContent,'example.test');
+    assert.equal(ui.query('.request-host .audit-verdict').textContent,'审计缺失');
     ui.click('.request-panel .tab[name="原始"]');
     assert.match(ui.window.rawViewers.request.getText(),/amount/);
     ui.click('.request-items [index="0"] .request-report button');
@@ -893,6 +955,58 @@ test('report modes share the top bar, show only the chosen view and retain filte
     assert.equal(json.querySelector('pre'),source);
 });
 
+test('the report platform and version filter combines with issue status without changing file totals', async t => {
+    const log = sample();
+    const report = log._audit;
+    const add = (id, platform, version) => {
+        const item = platformEntry(id, platform, version);
+        item.request._audit.status = 'failed';
+        report.failed.push({requestId:id});
+        log.entries.push(item);
+    };
+    add('v2', 'Demo', '2.0');
+    add('any', 'Demo');
+    add('other', 'Other', '3');
+    report.summary.requests = log.entries.length;
+    const page = await openSide(t,await showLog(t,log),'audit');
+    const panel = page.query('.issue-list');
+    const ids = () => cells(panel,'.audit-issue:not([hidden]) .issue-id');
+    assert.equal(panel.querySelector('.platform-summary').textContent,'全部平台');
+    page.click('[data-issue-filter="failed"]');
+    page.click('.platform-toggle');
+    page.query('.platform-version[value="2.0"]').click();
+    assert.deepEqual(ids(), ['#4','#5']);
+    assert.equal(page.query('[data-issue-filter="failed"] span').textContent,'2');
+    assert.equal(page.query('[data-issue-filter="unaudited"] span').textContent,'1');
+    page.query('.platform-choice[value="Other"]').click();
+    assert.deepEqual(ids(), ['#4','#5','#6']);
+    page.click('[data-report-mode="raw"]');
+    assert.deepEqual(JSON.parse(page.query('.report-raw pre').textContent),report);
+    page.click('[data-report-mode="visual"]');
+    assert.deepEqual(ids(), ['#4','#5','#6']);
+    assert.deepEqual(cells(page.query('.request-coverage'),'strong'),['6','5','1']);
+    page.click('.platform-toggle');
+    page.click('.platform-reset');
+    assert.deepEqual(ids(), ['#1','#1','#4','#5','#6']);
+    page.query('.platform-choice[value="Other"]').click();
+    assert.deepEqual(ids(), ['#6']);
+    assert.equal(page.query('[data-issue-filter="unaudited"]').disabled,true);
+    page.query('.platform-toggle').dispatchEvent(new page.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert.equal(page.query('.platform-menu').hidden,true);
+    page.click('[data-issue-filter="missing"]');
+    assert.ok(ids().every(id=>id==='#6'));
+    page.click('.platform-toggle');
+    page.click('.platform-reset');
+    page.click('[data-issue-filter="error"]');
+    page.click('.platform-toggle');
+    page.query('.platform-choice[value="Other"]').click();
+    assert.equal(page.query('.issue-empty').hidden,false);
+    assert.equal(page.query('.issue-table').hidden,true);
+    page.click('[data-issue-filter="all"]');
+    assert.equal(page.query('.issue-empty').hidden,true);
+    assert.ok(ids().length && ids().every(id=>id==='#6'));
+});
+
 test('report separates field verdicts from audit coverage and exposes filtered issue details', async t => {
     const log = sample();
     const page = await openSide(t,await showLog(t,log),'audit');
@@ -904,7 +1018,7 @@ test('report separates field verdicts from audit coverage and exposes filtered i
     assert.deepEqual(cells(report,'.request-coverage strong'),['3','2','1']);
     assert.deepEqual(cells(report,'.request-summary .audit-stats strong'),['0','0','1','0','0']);
     const rows = () => [...report.querySelectorAll('.audit-issue:not([hidden])')];
-    assert.equal(rows().length,6);
+    assert.equal(rows().length,23);
     assert.match(rows()[0].textContent,/queryString.*tag/);
     const amount = rows().find(row => row.textContent.includes('body.order.amount'));
     assert.ok(amount);
@@ -919,7 +1033,7 @@ test('report separates field verdicts from audit coverage and exposes filtered i
     assert.match(detail.textContent,/\/_audit\/postData\/0\/children\/2/);
     assert.deepEqual(cells(detail,'.issue-value code'),['90','100']);
     assert.match(detail.textContent,/金额与预期相差 10/);
-    for (const [filter,n] of [['failed',2],['unaudited',2],['unauditable',1],['error',1],['all',6]]) {
+    for (const [filter,n] of [['failed',2],['unaudited',2],['unauditable',1],['error',1],['missing',17],['all',23]]) {
         const b = report.querySelector('[data-issue-filter="'+filter+'"]');
         b.click();
         assert.equal(b.getAttribute('aria-pressed'),'true');
@@ -928,6 +1042,19 @@ test('report separates field verdicts from audit coverage and exposes filtered i
     }
     assert.equal(detail.hidden,false);
     assert.equal(report.querySelector('.report-raw pre'),null);
+    page.click('[data-issue-filter="missing"]');
+    const plain = rows().find(row=>row.textContent.includes('#3') && row.textContent.includes('url.host'));
+    assert.ok(plain);
+    plain.querySelector('.issue-toggle').click();
+    assert.deepEqual(cells(plain,'.issue-value code'),['example.test']);
+    assert.equal(plain.querySelector('.audit-pointer,.audit-note'),null);
+    page.click('.platform-toggle');
+    page.click('.platform-choice');
+    assert.equal(rows().length,14);
+    assert.ok(rows().every(row=>!row.textContent.includes('#3')));
+    assert.equal(page.query('.field-summary [data-status="missing"] strong').textContent,'17');
+    page.click('[data-report-mode="raw"]');
+    assert.deepEqual(JSON.parse(page.query('.report-raw pre').textContent),log._audit);
 });
 
 test('only matching issue paths and request contexts merge, each occurrence keeps its own details', async t => {
@@ -935,7 +1062,7 @@ test('only matching issue paths and request contexts merge, each occurrence keep
     const first = log.entries[0];
     const duplicate = structuredClone(first);
     duplicate.request._audit.id = 'req-104';
-    duplicate.request._audit.postData[0].children[2].value = 82;
+    duplicate.request.postData.text = duplicate.request.postData.text.replace('"amount":90','"amount":82');
     duplicate.request._audit.postData[0].children[2].information = '<b>另一笔 {{field.value}}</b>';
     const version = structuredClone(first);
     version.request._audit.id = 'req-105';
@@ -951,9 +1078,14 @@ test('only matching issue paths and request contexts merge, each occurrence keep
     const report = page.query('.file-report');
     assert.equal(report.querySelector('.audit-warnings'),null);
     const rows = [...report.querySelectorAll('.audit-issue')];
-    assert.equal(rows.length,11);
-    assert.match(report.querySelector('.issue-counts').textContent,/11.*16/);
-    const amounts = rows.filter(x=>x.textContent.includes('body.order.amount'));
+    assert.equal(rows.length,29);
+    assert.match(report.querySelector('.issue-counts').textContent,/29.*35/);
+    assert.equal(rows.filter(row=>row.dataset.status==='missing').length,18);
+    assert.equal(report.querySelector('.field-summary [data-status="missing"] strong').textContent,'19');
+    const gaps = rows.filter(x=>x.dataset.status==='missing' && x.textContent.includes('body.order.amount'));
+    assert.equal(gaps.length,1);
+    assert.deepEqual(cells(gaps[0],'.issue-id'),['#2']);
+    const amounts = rows.filter(x=>x.dataset.status==='failed' && x.textContent.includes('body.order.amount'));
     assert.equal(amounts.length,2);
     assert.deepEqual(cells(amounts[0],'.issue-id'),['#1','#4']);
     amounts[0].querySelector('[aria-expanded]').click();
@@ -970,7 +1102,7 @@ test('missing references, file errors, empty lists and damaged scripts still exp
     log._script.push(null,{name:'total',source:'() => 17'});
     const page=await openSide(t,await showLog(t,log),'audit');
     assert.match(page.query('.audit-warnings').textContent,/无效引用/);
-    assert.equal(page.window.document.querySelectorAll('.audit-issue').length,7);
+    assert.equal(page.window.document.querySelectorAll('.audit-issue').length,24);
     const fileIssue = page.query('.audit-issue[data-level="file"]');
     assert.match(fileIssue.textContent,/文件.*OFFLINE/);
     fileIssue.querySelector('[aria-expanded]').click();
@@ -1030,7 +1162,7 @@ test('context menus keep usable selection and edit actions and skip unrelated em
     assert.equal(permits(ui,search),true);
     ui.click('.request-items [index="2"]',true);
     ui.click('.request-panel .tab[name="主机"]');
-    check(ui,'.request-host .data-row:not(.data-table-header) .data-value','.request-items');
+    check(ui,'.request-host tbody td:nth-child(2)','.request-items');
     const context = await openSide(t,ui,'context');
     check(context,'.context-row code','summary');
     const audit = await openSide(t,ui,'audit');
@@ -1042,4 +1174,8 @@ test('context menus keep usable selection and edit actions and skip unrelated em
     await Promise.all(ui.pending);
     const body = await openDOM(t,ui.host.panels.at(-1));
     check(body,'.cm-line','.body-viewer-tools');
+    ui.window.loadHAR(JSON.stringify({log:{entries:[entry()]}}));
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="主机"]');
+    check(ui,'.request-host .data-row:not(.data-table-header) .data-value','.request-items');
 });

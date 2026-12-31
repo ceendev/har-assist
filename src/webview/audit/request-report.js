@@ -36,7 +36,7 @@ function reportHeading(dialog, file, result) {
     const meta = element('div', 'audit-meta');
     const platformLabel = [platform, platformVersion].filter(Boolean).join(' ');
     const requestIssue = result.issues.find(issue => !issue.node);
-    if (audit?.status === 'passed' || (requestIssue && result.issues.length > 1)) meta.append(verdict(audit.status));
+    if (audit?.status === 'passed' || (requestIssue && result.issues.length + result.missing.length > 1)) meta.append(verdict(audit.status));
     if (platformLabel) meta.append(element('span', 'report-platform', platformLabel));
     const close = button('audit-close', '', closeReport);
     close.setAttribute('aria-label', '关闭报告');
@@ -63,7 +63,7 @@ function reportHeading(dialog, file, result) {
         warnings(dialog, result.warnings);
         dialog.lastElementChild.open = false;
     }
-    const count = Object.values(result.counts).reduce((total, n) => total + n, 0);
+    const count = Object.values(result.counts).reduce((total, n) => total + n, result.missing.length);
     if (!count) {
         dialog.classList.add('request-only');
         return;
@@ -71,13 +71,13 @@ function reportHeading(dialog, file, result) {
     const summaryRow = element('section', 'report-field-summary');
     const caption = element('h3', '', '字段统计');
     caption.append(element('span', 'audit-muted', count + ' 项'));
-    summaryRow.append(caption, stats(result.counts, '字段统计'));
+    summaryRow.append(caption, stats(result.counts, '字段统计', result.missing.length));
     dialog.append(summaryRow);
 }
 
 function issueDetails(parent, file, issue, data) {
     const {node, entry, pointer} = issue;
-    const audit = node?.audit || entry.request._audit;
+    const audit = node ? node.audit : entry.request._audit;
     const scope = {file, entry, node, audit};
     if (node) {
         const values = element('dl', 'todo-comparison');
@@ -87,13 +87,13 @@ function issueDetails(parent, file, issue, data) {
     }
     const details = element('dl', 'report-properties');
     for (const [key,title] of [['information','补充信息'], ['description','描述'], ['inputs','输入'], ['algorithm','算法']]) {
-        if ((!node && key !== 'information') || !audit[key]) continue;
+        if ((!node && key !== 'information') || !audit?.[key]) continue;
         property(details, title, audit[key], scope);
     }
     if (data.owner) property(details, '归属', data.owner);
     if (node) {
         property(details, '字段路径', data.path);
-        property(details, '引用路径', pointer);
+        if (pointer) property(details, '引用路径', pointer);
     } else if (!details.childElementCount) property(details, '请求结论', label(issue.status));
     parent.append(details);
 }
@@ -104,7 +104,7 @@ function todoRow(file, result, issue, index, columns) {
     if (node) {
         data.value = displayValue(node.value);
         if (own(node.audit, 'expected')) data.expected = displayValue(node.audit.expected);
-        if (node.audit.ownership) data.owner = display(node.audit.ownership);
+        if (node.audit?.ownership) data.owner = display(node.audit.ownership);
     }
     const body = element('tbody', 'audit-issue');
     body.dataset.status = status;
@@ -143,7 +143,7 @@ function todoRow(file, result, issue, index, columns) {
                 cell.append(toggle);
                 if (!node) cell.colSpan = columns.length - 1;
                 const leaf = display(node?.name);
-                if (node?.name != null && data.name !== leaf) {
+                if (node?.name != null && data.name !== leaf && data.name.endsWith(leaf)) {
                     text.replaceChildren(element('span', 'todo-parent', data.name.slice(0, -leaf.length)), element('span', '', leaf));
                     text.className = 'todo-nested';
                 }
@@ -160,7 +160,7 @@ function todoRow(file, result, issue, index, columns) {
 }
 
 function todoList(file, result) {
-    const {issues} = result;
+    const issues = result.issues.concat(result.missing);
     const section = element('section', 'report-todos');
     const bar = element('header', 'todo-toolbar');
     const count = element('span', 'todo-count', issues.length);
@@ -188,7 +188,7 @@ function todoList(file, result) {
     const columns = [['name','名称'], ['location','位置'], ['value','值']];
     if (issues.some(issue => own(issue.node?.audit,'expected'))) columns.push(['expected','预期值']);
     else table.classList.add('no-expected');
-    if (issues.some(issue => issue.node?.audit.ownership)) columns.push(['owner','归属']);
+    if (issues.some(issue => issue.node?.audit?.ownership)) columns.push(['owner','归属']);
     columns.push(['status','审计结果']);
     table.setAttribute('aria-label', '请求待办');
     const header = table.createTHead().insertRow();
@@ -208,7 +208,7 @@ function todoList(file, result) {
     const filter = element('select', 'todo-filter');
     filter.setAttribute('aria-label', '按待办状态筛选');
     filter.append(new Option('全部状态', ''));
-    for (const status of Object.keys(statusText)) {
+    for (const status of [...Object.keys(statusText),'missing']) {
         const n = rows.filter(row => row.status === status).length;
         if (n) filter.append(new Option(label(status) + ' (' + n + ')', status));
     }

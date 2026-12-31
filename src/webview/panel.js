@@ -15,7 +15,7 @@
                 return;
             }
             var entry = log.entries[payload.entryIndex];
-            var nodes = entry && window.HarAudit.groupsFor(entry)[payload.source];
+            var nodes = entry && window.HarAudit.groupsFor(entry, file.requests[payload.entryIndex])[payload.source];
             if (nodes && nodes.length) payload.audit = { nodes, scope: { file, entry } };
             delete payload.auditLog;
         }

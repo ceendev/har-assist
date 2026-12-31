@@ -9,7 +9,7 @@ await mkdir(webview, { recursive: true });
 // form. The shared components and worker must be siblings for worker discovery.
 const assets = [
     'analyzer.html', 'analyzer.css', 'analyzer.js', 'panel.js',
-    'viewer/content-viewer.css', 'audit/audit.css', 'audit/audit-report.css', 'audit/request-report.css'
+    'viewer/content-viewer.css', 'toolbar/platform-filter.css', 'audit/audit.css', 'audit/audit-report.css', 'audit/request-report.css'
 ];
 await Promise.all([
     ...assets.map(file => copyFile(`src/webview/${file}`, `${webview}/${basename(file)}`)),

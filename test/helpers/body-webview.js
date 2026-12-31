@@ -49,7 +49,7 @@ function createHost() {
 	module.exports.renderHarEditor(main, module.exports.createHarDocument(uri(path.join(root, 'fixture.har'))), {
 		extensionUri: uri(root), subscriptions: [], markup: fs.readFileSync(path.join(root, 'dist/webview/analyzer.html'), 'utf8')
 	});
-	return { main, panels, copiedTexts, commands };
+	return { main, panels, copiedTexts, commands, window:vscode.window };
 }
 
 async function openDOM(t, panel, entries = []) {

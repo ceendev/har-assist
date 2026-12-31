@@ -1,7 +1,7 @@
 /* eslint-env browser */
 const { element } = require('../dom');
 
-// Counts describe the entire file. Other filters only affect the request list.
+// Counts describe all entries in this view, independent of the other filters.
 function collectPlatforms(requests) {
     const platforms = new Map();
     for (const request of requests) {
@@ -26,16 +26,63 @@ function choice(row, className, name, count) {
     return input;
 }
 
+function mountFilter(root) {
+    const toggle = element('button', 'platform-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls', 'platform-options');
+    const chevron = element('span', 'codicon codicon-chevron-down');
+    chevron.setAttribute('aria-hidden','true');
+    toggle.append(element('span','platform-summary'), chevron);
+    const menu = element('div','platform-menu');
+    menu.id = 'platform-options';
+    menu.setAttribute('role','group');
+    menu.setAttribute('aria-label','平台和版本');
+    const heading = element('div','platform-heading');
+    const reset = element('button','platform-reset','全部平台');
+    reset.type = 'button';
+    const check = element('span','codicon codicon-check');
+    check.setAttribute('aria-hidden','true');
+    reset.prepend(check);
+    heading.append(reset, element('strong','platform-stats'));
+    menu.append(heading, element('div','platform-options'));
+    root.append(toggle, menu);
+}
+
+// The report scrolls inside an editor group. Keep the popup in the viewport
+// even when the issue list contains only one row or is near the lower edge.
+function placeMenu(toggle, menu) {
+    const rect = toggle.getBoundingClientRect();
+    const above = rect.top - 12;
+    const below = window.innerHeight - rect.bottom - 12;
+    const upwards = below < menu.offsetHeight && above > below;
+    menu.style.left = Math.max(8,Math.min(rect.right - menu.offsetWidth,window.innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = upwards ? 'auto' : rect.bottom + 4 + 'px';
+    menu.style.bottom = upwards ? window.innerHeight - rect.top + 4 + 'px' : 'auto';
+    menu.style.maxHeight = Math.max(0,upwards ? above : below) + 'px';
+}
+
 // The menu can be open when the same WebView loads a different file.
+let activeMenu;
 function setMenuOpen(root, open) {
     const toggle = root.querySelector('.platform-toggle');
-    root.querySelector('.platform-menu').hidden = !open;
+    const menu = root.querySelector('.platform-menu');
+    menu.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     if (open) {
+        activeMenu = root;
+        if (root.closest('.issue-toolbar')) {
+            menu.style.maxHeight = '';
+            placeMenu(toggle,menu);
+            document.addEventListener('scroll', dismiss, true);
+            window.addEventListener('resize', dismiss);
+        }
         document.addEventListener('click', dismiss);
         document.addEventListener('focusin', dismiss);
         document.addEventListener('keydown', dismiss);
-    } else {
+    } else if (activeMenu === root) {
+        activeMenu = undefined;
+        document.removeEventListener('scroll', dismiss, true);
+        window.removeEventListener('resize', dismiss);
         document.removeEventListener('click', dismiss);
         document.removeEventListener('focusin', dismiss);
         document.removeEventListener('keydown', dismiss);
@@ -43,18 +90,19 @@ function setMenuOpen(root, open) {
 }
 
 function dismiss(event) {
-    const root = document.querySelector('.platform-filter');
+    const root = activeMenu;
     if (event.type === 'keydown') {
         if (event.key === 'Escape') {
             event.preventDefault();
             setMenuOpen(root, false);
             root.querySelector('.platform-toggle').focus();
         }
-    } else if (!root.contains(event.target)) setMenuOpen(root, false);
+    } else if (event.type === 'resize' || !root.contains(event.target)) setMenuOpen(root, false);
 }
 
-function setupPlatformFilter(requests, onChange) {
-    const root = document.querySelector('.platform-filter');
+function setupPlatformFilter(requests, onChange, issueFilter) {
+    const root = issueFilter || document.querySelector('.platform-filter');
+    if (!root.querySelector('.platform-toggle')) mountFilter(root);
     const toggle = root.querySelector('.platform-toggle');
     const options = root.querySelector('.platform-options');
     const reset = root.querySelector('.platform-reset');
@@ -64,7 +112,7 @@ function setupPlatformFilter(requests, onChange) {
     setMenuOpen(root, false);
     options.replaceChildren();
     root.hidden = !platforms.size;
-    document.documentElement.classList.toggle('has-platforms', !root.hidden);
+    if (!issueFilter) document.documentElement.classList.toggle('has-platforms', !root.hidden);
     toggle.onclick = reset.onclick = null;
     if (root.hidden) return;
 
@@ -131,7 +179,7 @@ function setupPlatformFilter(requests, onChange) {
         header.prepend(expand);
         group.append(versionsList);
     }
-    root.querySelector('.platform-stats').textContent = platforms.size + ' 个平台 · ' + total + ' 条请求';
+    root.querySelector('.platform-stats').textContent = platforms.size + ' 个平台 · ' + total + (issueFilter ? ' 项问题' : ' 条请求');
     updateSummary();
     return index => {
         if (!selected.size) return true;

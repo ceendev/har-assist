@@ -39,13 +39,17 @@ and interactive checks.
   expand into a nine-column tree with values and expected values side by side.
   Hover over descriptions, inputs, algorithms and additional information to read
   full notes and interact with rendered HTML.
+- With a file report, **审计缺失** marks captured fields without matching audit
+  information. **未审计** is an explicit decision from the producer. Both the
+  Inspector and detached editors build the body tree from `request.postData`.
 - Open **报告** on a request row to compare values with expectations. Search
   within that request, filter by audit result, and expand a row for its full
   values, notes, and source paths.
-- Use the **上下文** and **审计** toolbar icons to open context and audit views.
+- Use the **上下文** and **审计** toolbar icons to open tabs named after the HAR.
   Each JavaScript source has its own named tab. The report opens with three
   cards for total requests, requests with audit data and requests without it.
-  Review request and field results separately, filter and expand grouped issues,
+  Review request and field results separately, filter issues by platform, version
+  and status, expand a group to inspect each occurrence,
   or switch to the original report JSON in the upper right.
 - Right-click selected text to copy it. Editable controls keep their editing
   menu. Empty space in the request list no longer opens a clipboard menu.
@@ -93,7 +97,7 @@ scope (for example a URL, header value, or body).
 
 请求列表、总览和审计表格的列分隔线在悬停时以细线标出。拖动分隔线，或聚焦后按左右方向键，即可调整列宽。
 
-从 0.1.33 起，Inspector 会随当前记录显示有内容的选项卡。没有路径段时隐藏「路径」，查询参数和表单参数都为空时隐藏「参数」。请求头、响应头、Cookies 和正文分别判断。GET 请求有正文时照常显示「请求体」，只有审计树时也能查看对应的路径或正文。切换记录后，两侧各自保留仍有内容的选项卡，否则请求侧回到「总览」，响应侧回到「原始」。
+Inspector 随当前记录显示有内容的选项卡。没有路径段和路径结论时隐藏「路径」，查询参数和表单参数都为空时隐藏「参数」。请求头、响应头、Cookies 和正文分别判断。GET 请求保存了正文也能查看。POST 请求如果没有保存正文，单凭审计记录不会出现「请求体」。切换记录后，两侧各自保留仍有内容的选项卡，否则请求侧回到「总览」，响应侧回到「原始」。
 
 在请求和响应的「原始」「请求体」「响应体」中，鼠标移到「文本」「Hex」等按钮所在的标题栏时，会显示「双击在新标签页打开」。直接双击标题栏任意位置，或用键盘聚焦标题栏后按 `Enter`，即可在独立标签页查看当前模式。同一条记录的四个视图可分别打开，再次双击同一视图会切回已有标签页并同步显示模式。独立标签页内不会再打开副本。
 
@@ -113,26 +117,39 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 
 ### 在 Har Assist 中复核
 
-1. 打开[示例文件](docs/examples/har-audit-1.0.har)。悬停在域名前和搜索框后的图标上，可分别看到「上下文」和「审计」。点击「上下文」，左侧会展开 `app` 和 `order`。点击「审计」，右侧可切换「报告」和「脚本」。每个脚本以名称作为子选项卡，选中后可查看说明和只读源码。文件只带报告或脚本时会直接显示对应内容。
-2. 点第一行「报告」列的「5 项」查看本次请求的统计和待办。第二行是同一 URL 的另一次请求，有 1 项待办。第三行没有审计数据，报告列留空。没有任何请求审计时，整列隐藏。
+1. 打开[示例文件](docs/examples/har-audit-1.0.har)。点击「上下文」，左侧的 `har-audit-1.0.har - [上下文]` 会展开 `app` 和 `order`。点击「审计」，右侧的 `har-audit-1.0.har - [审计]` 可切换「报告」和「脚本」。每个脚本以名称作为子选项卡，选中后可查看说明和只读源码。文件只带报告或脚本时会直接显示对应内容。
+2. 点第一行「报告」列的「6 项」查看本次请求的统计和待办。第二行重试有 14 项待办。第三行未提供审计，仍可查看本地发现的 3 项缺失。普通 HAR 隐藏报告列。
 3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。编号取自 `log.entries` 的原始顺序，从 1 开始，在当前文件内唯一，筛选后保持不变。报告引用仍使用生产者写入的 `RequestAudit.id`。
 4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
 5. 选择「请求体 → 审计」，找到 `order → amount`。悬停在「描述」「输入」「算法」或「补充信息」上可查看全文或渲染后的 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
 6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击「审计」按钮所在的标题栏可在独立标签页查看审计树。JSON、文本、Hex 等模式仍查看原始正文。
 
-![VS Code 中展开的九列审计树，样例订单金额为 90，点击复核得到 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
+![展开的九列请求体审计树，样例订单金额为 90，点击复核得到 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
 
 上下文和审计入口分别由 `log._context` 与 `log._audit` 或 `log._script` 控制。普通 HAR 和 Reqable 文件无需转换。常规主机表只显示主机地址，普通路径表仍按「序号」「路径值」逐段展示。响应头和响应体可复用树表展示，1.0 生产者只需写请求侧审计。响应字段不参与报告统计。
 
 选中主机、字段、报告或脚本中的文字后，可以在选区上右键复制。搜索框等可编辑区域保留编辑菜单。在请求列表空白处右键不会弹出剪贴板菜单。
 
+### 审计缺失和未审计
+
+从 0.1.40 起，存在 `log._audit` 时开启审计模式。Har Assist 逐条核对实际请求中的主机、每段路径、查询参数、请求头和请求体字段。没有文件报告时仍可阅读局部审计，未覆盖的字段不计为缺失。
+
+| 情况 | 页面显示 | 统计方式 |
+| --- | --- | --- |
+| 实际字段找不到对应的审计信息 | 审计缺失，缺少的审计列显示 `—` | 计入本地缺失和待办 |
+| 生产者明确写入 `status: "unaudited"` | 未审计 | 计入生产者的未审计结论 |
+| 对象或数组仅用于组织子字段 | 结论显示 `—` | 逐个检查子项，父级不重复计数 |
+| 文件未保存正文 | 不从审计树生成正文 | 保留报告中的结论，无法推断未记录的正文还有哪些字段 |
+
+Inspector 和独立正文页使用同一份字段列表。原始值取自抓包。仅在审计中出现的计算依据仍可供算法引用。缺失项由查看器推导，原始 `log._audit`、请求审计和各项引用保持不变。
+
 ### 查看单条请求报告
 
 点击请求行末的「报告」按钮。弹窗顶部的编号与 Inspector 一致，展开「请求详情」可以查看完整 URL、审计 ID 和请求说明。
 
-![单条请求的 5 项待办，展开 order.amount 对比值 90 与预期值 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-request-report.png)
+![单条请求的 6 项待办，展开 order.amount 对比值 90 与预期值 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-request-report.png)
 
-- **字段统计**只计入有独立结论的字段。整条请求的问题也会列入待办，但不计入字段统计。示例第二条请求只有请求级结论，弹窗直接显示「未审计」及其原因。
+- **字段统计**分列显示独立字段结论和审计缺失。整条请求的问题也会列入待办，但不计入字段统计。示例第二条请求有 1 项整条「未审计」和 13 项字段「审计缺失」，可分别筛选。
 - **搜索待办**可以按名称、位置、值、预期值、归属或路径查找。存在多种状态时可叠加筛选。例如选择「未通过」后输入 `amount`，即可定位到订单金额。这里的筛选不影响主列表。
 - **展开一行**可对比完整值，阅读补充信息、描述、输入和算法，查看字段路径和原始引用。位置中的方括号使用 HAR 数组从 0 开始的下标，`参数 [1]` 指第二个参数，即使同名也能区分。按 `Esc` 关闭弹窗。
 
@@ -144,10 +161,11 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 
 - **请求审计**按请求计数。样例共有 3 次请求，2 次提供审计，1 次未提供。请求本身、请求头或查询参数带有 `_audit` 都会计入「提供审计」。第二条请求标记为「未审计」，仍有审计数据。
 - **请求统计**只统计有独立 `RequestAudit.status` 的请求。样例只有第二条请求给出了整条请求的结论。
-- **字段统计**展示报告中的五类字段结论，样例共 12 项。统计不一致时会同时展示按字段树复核的结果。
-- **问题清单**可按状态筛选。平台、版本、请求名、问题层级、字段路径和引用位置、归属、状态及错误码都一致的问题合并展示。展开一行可按请求编号查看每次出现的详情，包括请求审计 ID、引用路径、值、预期值和说明。文件级异常及无法定位的引用单独列出。
+- **字段统计**展示报告中的五类字段结论，另列本地缺失。样例有 12 项独立结论和 17 项缺失，合计 29 项。原始统计不一致时会同时展示按字段树复核的结果。
+- **问题清单**可同时按状态、平台和版本筛选。右侧平台菜单按问题组计数，筛选只影响清单，顶部统计始终覆盖全文件。样例的 23 项问题中有 17 项审计缺失，选中 `Demo` 后可见其中 14 项。
+- **展开问题**可按请求编号查看每次出现的值、预期值、说明和已有引用。平台、版本、请求名、问题层级、字段路径和引用位置、归属、状态及错误码都一致的问题合并展示。文件级异常及无法定位的引用单独列出。
 
-遇到异常可展开「审计数据提示」并切换到「原始报告」核对。未知版本只展示原始报告和提示，失效引用不会按 URL 猜配。找不到独立结论的字段用 `—` 表示。
+遇到异常可展开「审计数据提示」并切换到「原始报告」核对。未知版本只展示原始报告和提示，失效引用不会按 URL 猜配。
 
 ### 按平台和版本筛选
 
@@ -210,7 +228,10 @@ interface RequestAudit {
 
 - `RequestAudit.id` 是文件内唯一的非空字符串，`name` 是可读名称。相同逻辑请求允许同名。`platform` 与 `ownership` 由生产者自由命名。
 - 头和查询参数直接使用外层 `name`、`value`。其余节点用 `value` 表示实测值，`expected` 表示预期值。保留原始类型，区分缺省、`null`、`""`、`0`、`false` 和数字字符串。保留 JSON 数字精度，避免把大整数先转为有损浮点数。采集到的字符串标识符仍写成字符串。
-- JSON、表单、XML 和二进制请求体的字段审计统一放在 `request._audit.postData`。保持 `request.postData.text`、`encoding`、`params` 原样。数组子项按原顺序保存，名称可写成 `[0]`、`[1]`。同名节点也保留顺序。
+- 主机审计写在 `request._audit.url.host`。路径审计写在 `request._audit.url.path`，它是一个对象。分段审计按路径原序放入 `path.children`。建议子项名称使用 `segment[0]`、`segment[1]`，部分覆盖时保留原段编号。例如 `/v1/orders` 只审计第二段，可写 `"path": {"children": [{"name":"segment[1]","value":"orders","status":"passed"}]}`。第一段将显示「审计缺失」。编码斜杠 `%2F` 保留在同一段。
+- 查询参数只在 `request.queryString[i]._audit` 标注，请求头同理。保留同名项的原始顺序，无需另写 `url.query`。
+- [HAR 1.2 的 request](https://github.com/ahmadnassri/har-spec/blob/master/versions/1.2.md#request) 中 `postData` 是可选项。要核对正文覆盖情况，请保存 `request.postData.mimeType`，并按格式提供 `text` 或 `params`。正文审计统一写在 `request._audit.postData`。不改写已保存的正文和编码。
+- JSON 对象按同层原始键名对应，嵌套字段写入父项的 `children`。键名里的点号和方括号按字面匹配。数组元素按下标命名为 `[0]`、`[1]`。顶层数组可用 `$body` 的 `children` 标注元素。表单同名字段保留出现顺序并写出各自的值，以便只审计部分字段时准确对应。非结构化正文按 `$body` 整体展示。
 - Cookie 通过实际存在的 `Cookie` 请求头审计，单个 Cookie 可以是子节点。不在 `entry` 本身、原始 `postData`、`params[]`、`cookies[]` 或 `response` 中挂载审计。响应可作为输入。没有对应原始元素时不伪造头或查询参数。
 - 计算说明及脚本引用写在 `algorithm`。实测值、补充说明分别使用 `value`、`information`。无需额外的 `actual`、`message`、`encrypt` 或 `decrypt` 字段。
 
@@ -233,7 +254,7 @@ interface RequestAudit {
 | `unauditable` | 缺少独立依据，无法作出判断 | `unauditable` |
 | `error` | 尝试执行时发生异常 | `errors` |
 
-`unauditable` 和 `error` 必须用 `information` 说明原因。未提供 `_audit` 表示未提供审计数据，不自动归为通过或未审计。
+`unauditable` 和 `error` 必须用 `information` 说明原因。生产者只写上表的五种状态。「审计缺失」由查看器根据实测字段计算，无需在 `status`、`summary` 或问题清单中写入 `missing`。
 
 只统计带有**独立结论**的节点。纯分组、由子树汇总出的状态、重复展示的计算依据均省略 `status`。有独立校验的复合字段和有独立校验的子字段各计一次。没有独立结论的父节点可根据子项提示问题，不重复计数。整条请求的独立状态写入 `RequestAudit.status`，与字段统计分开。
 

@@ -16,6 +16,7 @@
 !dist/webview/components.bundle.js
 !dist/webview/audit-worker.bundle.js
 !dist/webview/content-viewer.css
+!dist/webview/platform-filter.css
 !dist/webview/audit.css
 !dist/webview/audit-report.css
 !dist/webview/request-report.css

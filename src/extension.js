@@ -90,6 +90,7 @@ function renderHarEditor(panel, document, context) {
 			<meta charset="UTF-8">
 			<meta name="viewport" content="width=device-width, initial-scale=1.0">
 			<link rel="stylesheet" href="${asset('content-viewer.css')}">
+			<link rel="stylesheet" href="${asset('platform-filter.css')}">
 			<link rel="stylesheet" href="${asset('analyzer.css')}">
 			<link rel="stylesheet" href="${asset('audit.css')}">
 			<link href="${codicons}" rel="stylesheet" />
@@ -119,8 +120,12 @@ function renderHarEditor(panel, document, context) {
 			try {
 				if (panel.active === false) panel.reveal(panel.viewColumn);
 				const isContext = kind === 'context';
+				const source = document.sourceUri;
+				const tab = vscode.window.tabGroups?.all.flatMap(group => group.tabs).find(({ input }) =>
+					input?.viewType === VIEW_TYPE && input.uri?.toString() === source.toString());
+				const label = tab?.label || (source.path || source.fsPath).split(/[\\/]/).pop();
 				await vscode.commands.executeCommand(isContext ? 'workbench.action.newGroupLeft' : 'workbench.action.newGroupRight');
-				const side = openViewer(context, kind, isContext ? 'HAR 上下文' : 'HAR 审计', vscode.ViewColumn.Active,
+				const side = openViewer(context, kind, label + (isContext ? ' - [上下文]' : ' - [审计]'), vscode.ViewColumn.Active,
 					{ panel: kind, auditLog: message.auditLog });
 				sides.set(kind, side);
 				side.onDidDispose(() => sides.delete(kind));
@@ -202,6 +207,7 @@ function openViewer(context, kind, title, column, data) {
 		<link rel="stylesheet" href="${asset('content-viewer.css')}">
 		<link rel="stylesheet" href="${asset('audit.css')}">
 		${kind === 'audit' ? `<link rel="stylesheet" href="${codicons}">
+		<link rel="stylesheet" href="${asset('platform-filter.css')}">
 		<link rel="stylesheet" href="${asset('audit-report.css')}">` : ''}
 		</head>
 		<body><main id="body-editor" class="${body ? 'body-viewer' : 'audit-panel'}"></main>

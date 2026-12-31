@@ -34,7 +34,7 @@ function reportCell(file, index) {
     const cell = element('div', 'request-report');
     const result = file.requests[index];
     if (!result) return cell;
-    const count = result.issues.length;
+    const count = result.issues.length + result.missing.length;
     const title = count ? count + ' 项' : '查看';
     const control = button('audit-report-button', title, event => {
         event.stopPropagation();
