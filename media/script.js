@@ -395,9 +395,11 @@ function renderRawViews() {
         fallback.textContent = "";
         try {
             var prefix = source == "request" ? formatRawRequest(selectedReq.obj, "") : formatRawResponse(selectedReq.obj, "");
+            var httpMessage = { prefix: prefix, payload: getBodyPayload(source) };
             rawViewers[source] = window.HarBodyViewer.mount(this, raw, "text/plain", {
                 mode: rawViewModes[source],
-                httpMessage: { prefix: prefix, payload: getBodyPayload(source) }
+                httpMessage: httpMessage,
+                onOpenTab: function (mode) { openViewerTab(source, mode, raw, httpMessage); }
             });
             rawViewerEntries[source] = selectedReq;
         } catch (_) {
@@ -1235,24 +1237,6 @@ function selectReq(index) {
     renderBodyViews();
     refreshInspectorTabs();
     renderRawViews();
-    $(".open-new-tab").off().on("dblclick", function () {
-        var source = $(this).attr("data-open-source") || "response";
-        var payload = getBodyPayload(source);
-        var message = {
-            action: "openNewTab",
-            text: payload.text,
-            mimeType: payload.mimeType,
-            encoding: payload.encoding,
-            baseURL: payload.baseURL,
-            mode: bodyViewers[source] && bodyViewers[source].getMode(),
-            source: source
-        };
-        if (selectedAudit[source]?.length) {
-            message.auditLog = window.HarAudit.stringify(har.log);
-            message.entryIndex = selectedReq.index;
-        }
-        vscode.postMessage(message);
-    });
 
     $(".stack").html("");
     if (selectedReq.obj._initiator?.type == "script") {
@@ -1371,6 +1355,18 @@ function getBodyPayload(source, entry) {
     return { text: String(record.text == null ? "" : record.text), mimeType: mime, encoding: typeof record.text === "string" ? record.encoding || "" : "", baseURL: request.url || "" };
 }
 
+function openViewerTab(source, mode, raw, httpMessage) {
+    var message = { action: "openNewTab", source: source, mode: mode, entryIndex: selectedReq.index };
+    if (httpMessage) {
+        message.text = raw;
+        message.httpMessage = httpMessage;
+    } else {
+        Object.assign(message, getBodyPayload(source));
+        if (selectedAudit[source]?.length) message.auditLog = window.HarAudit.stringify(har.log);
+    }
+    vscode.postMessage(message);
+}
+
 function destroyBodyEditors() {
     Object.keys(bodyViewers).forEach(function (source) {
         if (bodyViewers[source]) bodyViewers[source].destroy();
@@ -1388,7 +1384,6 @@ function renderBodyViews() {
         viewer.hidden = true;
         var textBlock = source == "request" ? document.querySelector(".request-body-text") : document.querySelector(".response-panel .code-block.shorten");
         var notice = viewer.parentElement.querySelector(".body-viewer-error");
-        var openAction = viewer.parentElement.querySelector(".open-new-tab");
         if (selectedAudit[source]?.length) {
             payload.audit = { nodes: selectedAudit[source], scope: { file: auditFile, entry: selectedReq.obj } };
         }
@@ -1396,10 +1391,10 @@ function renderBodyViews() {
         viewer.closest(".page").classList.toggle("fitted-body", hasBody);
         viewer.parentElement.hidden = !hasBody;
         notice.hidden = true;
-        openAction.hidden = !hasBody;
         if (selectedReq && hasBody) {
             viewer.hidden = false;
             try {
+                payload.onOpenTab = function (mode) { openViewerTab(source, mode); };
                 bodyViewers[source] = window.HarBodyViewer.mount(viewer, payload.text, payload.mimeType, payload);
             } catch (error) {
                 viewer.textContent = "";
@@ -1582,7 +1577,7 @@ function addRequestGUIItem(entity) {
 }
 
 window.addEventListener('message', event => {
-    if (event.source && event.source !== window && event.source !== window.parent) return;
+    if (!window.HarBodyViewer?.isHostMessage(event)) return;
     const message = event.data; // The JSON data our extension sent
     if (!message || typeof message !== 'object') return;
 

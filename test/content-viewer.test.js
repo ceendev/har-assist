@@ -6,6 +6,7 @@ const viewerFor = (ui, source) => ui.query('[data-body-source="' + source + '"]'
 const rawViewerFor = (ui, source) => ui.query('[data-raw-source="' + source + '"]');
 const openRaw = (ui, source) => ui.click('.' + source + '-panel .tab[name="原始"]');
 const openBody = (ui, source) => ui.click('.' + source + '-panel .tab[name="' + (source === 'request' ? '请求体' : '响应体') + '"]');
+const openViewerTab = (ui, source, kind = 'body') => ui.click('[data-' + kind + '-source="' + source + '"] .body-viewer-tools', true);
 const encodedEntry = (request, response, mime = 'text/plain') => {
     const item = entry(Buffer.from(request).toString('base64'), Buffer.from(response).toString('base64'), mime);
     item.request.postData.encoding = item.response.content.encoding = 'base64';
@@ -134,7 +135,7 @@ test('text/code search uses themed readable controls and still finds content in 
     for (const source of sources) {
         openBody(ui, source);
         checkSearch(ui, viewerFor(ui, source), ui.window.bodyViewers[source]);
-        ui.click('.subscript[data-open-source="' + source + '"]', true);
+        openViewerTab(ui, source);
         await Promise.all(ui.pending);
         const tab = await openDOM(t, host.panels.at(-1));
         checkSearch(tab, tab.query('#body-editor'), tab.window.bodyViewer);
@@ -189,7 +190,7 @@ test('Hex search is hidden until requested, closes without losing selection, and
     for (const source of sources) {
         openBody(ui, source);
         await checkSearch(ui, viewerFor(ui, source), ui.window.bodyViewers[source]);
-        ui.click('.subscript[data-open-source="' + source + '"]', true);
+        openViewerTab(ui, source);
         await Promise.all(ui.pending);
         const tab = await openDOM(t, host.panels.at(-1));
         await checkSearch(tab, tab.query('#body-editor'), tab.window.bodyViewer);
@@ -423,7 +424,7 @@ test('text, invalid and unsupported encodings all offer Hex; Raw stays whole HTT
                 assert.equal(viewer.parentElement.querySelector('.body-note'), null);
             }
             if (index < 4) {
-                ui.click('.subscript[data-open-source="' + source + '"]', true);
+                openViewerTab(ui, source);
                 await Promise.all(ui.pending);
                 const tab = await openDOM(t, host.panels.at(-1));
                 assert.equal(tab.query('[data-body-mode="hex"]').disabled, false);
@@ -507,7 +508,7 @@ test('JSON, malformed JSON, text, XML, HTML, JS and CSS have unformatted Hex in 
             ui.click('[data-body-source="' + source + '"] .hex-controls button:nth-of-type(2)');
             await Promise.all(ui.pending);
             assert.equal(host.copiedTexts.at(-1), expected.toString('hex').match(/../g).join(' ').toUpperCase());
-            ui.click('.subscript[data-open-source="' + source + '"]', true);
+            openViewerTab(ui, source);
             await Promise.all(ui.pending);
             const tab = await openDOM(t, host.panels.at(-1)), tabApi = tab.window.bodyViewer;
             assert.equal(tabApi.getMode(), 'hex');
@@ -563,6 +564,150 @@ test('JSON Hex supports selection, search and clipboard for ' + (encoding || 'pl
 });
 }
 
+test('viewer title bars replace the fixed hint, open immediately and are inert in a standalone tab', async t => {
+    const host = createHost(), ui = await openDOM(t, host.main, [entry()]);
+    ui.click('.request-items [index="0"]', true);
+    assert.equal(ui.query('.open-new-tab, [data-open-source]'), null);
+    for (const source of sources) {
+        openBody(ui, source);
+        const root = '[data-body-source="' + source + '"] ';
+        const bar = ui.query(root + '.body-viewer-tools');
+        assert.equal(bar.querySelector('.body-open-hint').textContent, '双击在新标签页打开');
+        assert.equal(bar.tabIndex, 0);
+        const before = host.panels.length;
+        ui.click(root + '.body-viewer-tools');
+        ui.click(root + '[data-body-mode="hex"]');
+        ui.click(root + '.body-search');
+        ui.query(root + '.body-search').dispatchEvent(new ui.window.KeyboardEvent('keydown', { key:'Enter', bubbles:true }));
+        assert.equal(ui.window.bodyViewers[source].getMode(), 'hex');
+        assert.equal(ui.query(root + '.hex-controls').hidden, false);
+        ui.click(root + '.body-viewer-content', true);
+        assert.equal(host.panels.length, before, 'Single clicks and content double clicks do not open a tab');
+        // No preceding mouseenter. A double-click anywhere on the bar works.
+        ui.click(root + (source === 'request' ? '[data-body-mode="hex"]' : '.body-viewer-tools'), true);
+        await Promise.all(ui.pending);
+        assert.equal(host.panels.length, before + 1);
+        const panel = host.panels.at(-1);
+        assert.equal(panel.title, source === 'request' ? 'HAR 请求体' : 'HAR 响应体');
+        const tab = await openDOM(t, panel);
+        assert.equal(tab.window.bodyViewer.getMode(), 'hex');
+        assert.equal(tab.query('.body-open-hint'), null);
+        tab.click('.body-viewer-tools', true);
+        tab.click('[data-body-mode="text"]', true);
+        assert.deepEqual(tab.messages, []);
+    }
+});
+
+test('viewer title bars fit the hover hint between buttons or float it below a narrow bar', async t => {
+    const ui = await openDOM(t, createHost().main, [entry()]);
+    ui.click('.request-items [index="0"]', true);
+    openBody(ui, 'request');
+    const bar = viewerFor(ui, 'request').querySelector('.body-viewer-tools');
+    const hint = bar.querySelector('.body-open-hint'), search = bar.querySelector('.body-search');
+    const style = () => ui.window.getComputedStyle(hint);
+    assert.equal(style().visibility, 'hidden');
+    assert.equal(style().position, 'absolute');
+    assert.equal(style().pointerEvents, 'none');
+    // jsdom has no layout. Mixed Chinese and Latin labels have different top
+    // offsets even when their buttons share a single, vertically centered row.
+    Object.defineProperties(bar.firstElementChild, { offsetTop:{value:5}, offsetHeight:{value:22} });
+    Object.defineProperties(search.previousElementSibling, { offsetLeft:{value:85}, offsetWidth:{value:35} });
+    Object.defineProperties(search, { offsetTop:{value:3}, offsetLeft:{value:420, writable:true} });
+    Object.defineProperty(hint, 'offsetWidth', {value:108});
+    bar.dispatchEvent(new ui.window.MouseEvent('mouseover'));
+    bar.dispatchEvent(new ui.window.MouseEvent('mouseenter'));
+    assert.equal(style().visibility, 'visible');
+    assert.equal(hint.classList.contains('floating'), false);
+    assert.equal(hint.style.left, '270px');
+    search.offsetLeft = 180;
+    bar.dispatchEvent(new ui.window.MouseEvent('mouseenter'));
+    assert.equal(hint.classList.contains('floating'), true);
+    assert.equal(hint.style.left, '');
+});
+
+test('viewer title bars detach complete Raw messages with original binary bytes and no body-only modes', async t => {
+    const bytes = Buffer.from([0, 255, 65, 195, 0x80, 10]);
+    const item = encodedEntry(bytes, bytes, 'application/octet-stream');
+    item.request.headers = [{name:'X-Label', value:'一'}, {name:'X-Label', value:'二'}];
+    item.response.headers = [{name:'X-Data', value:'</script><script>window.injected=1</script>'}];
+    item.request._audit = { id:'one', name:'one', postData:[{name:'value',status:'passed'}] };
+    const host = createHost(), ui = await openDOM(t, host.main, [item]);
+    ui.click('.request-items [index="0"]', true);
+    for (const source of sources) {
+        openRaw(ui, source);
+        const bar = rawViewerFor(ui, source).querySelector('.body-viewer-tools');
+        assert.equal(bar.querySelector('.body-open-hint').textContent, '双击在新标签页打开');
+        const api = ui.window.rawViewers[source];
+        const mode = source === 'request' ? 'hex' : 'text';
+        api.setMode(mode);
+        const count = host.panels.length;
+        openViewerTab(ui, source, 'raw');
+        await Promise.all(ui.pending);
+        assert.equal(host.panels.length, count + 1);
+        assert.equal(ui.messages.at(-1).auditLog, undefined);
+        const panel = host.panels.at(-1);
+        assert.equal(panel.title, source === 'request' ? 'HAR 原始请求' : 'HAR 原始响应');
+        const tab = await openDOM(t, panel);
+        const detached = tab.window.bodyViewer;
+        assert.equal(detached.getMode(), mode);
+        assert.deepEqual(Array.from(tab.window.document.querySelectorAll('[data-body-mode]'), b => b.dataset.bodyMode), ['text', 'hex']);
+        assert.equal(tab.query('.body-open-hint'), null);
+        assert.equal(tab.window.injected, undefined);
+        detached.setMode('hex');
+        assert.deepEqual(Buffer.from(detached.body.bytes), Buffer.from(api.body.bytes));
+        assert.deepEqual(Buffer.from(detached.body.bytes.slice(-bytes.length)), bytes);
+        detached.setMode('text');
+        assert.equal(detached.getText(), api.body.text);
+        assert.match(detached.getText(), source === 'request' ? /^POST \/api HTTP\/1.1\nX-Label: 一\nX-Label: 二\n\n/ : /^HTTP\/1.1 200 OK\nX-Data:/);
+        openViewerTab(ui, source, 'raw');
+        await Promise.all(ui.pending);
+        assert.equal(host.panels.length, count + 1);
+        assert.equal(panel.revealed, true);
+        assert.equal(detached.getMode(), mode);
+    }
+    openBody(ui, 'request');
+    openViewerTab(ui, 'request');
+    await Promise.all(ui.pending);
+    assert.equal(host.panels.at(-1).title, 'HAR 请求体');
+    assert.equal(host.panels.length, 4, 'Raw and body views for the same entry are independent');
+});
+
+test('viewer title bars reuse the matching tab by entry, side and content, and can reopen after close', async t => {
+    const host = createHost();
+    const ui = await openDOM(t, host.main, [entry('one'), entry('two')]);
+    ui.click('.request-items [index="0"]', true);
+    openBody(ui, 'request');
+    const bar = viewerFor(ui, 'request').querySelector('.body-viewer-tools');
+    bar.dispatchEvent(new ui.window.KeyboardEvent('keydown', { key:'Enter', bubbles:true }));
+    await Promise.all(ui.pending);
+    assert.equal(host.panels.length, 2);
+    const first = host.panels.at(-1), detached = await openDOM(t, first);
+    assert.equal(detached.window.bodyViewer.getText(), 'one');
+    ui.window.bodyViewers.request.setMode('hex');
+    openViewerTab(ui, 'request');
+    await Promise.all(ui.pending);
+    assert.equal(host.panels.length, 2);
+    assert.equal(first.revealed, true);
+    assert.equal(detached.window.bodyViewer.getMode(), 'hex');
+    const hex = detached.window.bodyViewer.hex;
+    openViewerTab(ui, 'request');
+    await Promise.all(ui.pending);
+    assert.equal(detached.window.bodyViewer.hex, hex, 'Revealing the current mode preserves the viewer and selection');
+    ui.click('.request-items [index="1"]');
+    const sent = ui.messages.length;
+    bar.dispatchEvent(new ui.window.MouseEvent('dblclick', { bubbles:true }));
+    assert.equal(ui.messages.length, sent, 'Old title bar no longer opens anything');
+    openViewerTab(ui, 'request');
+    await Promise.all(ui.pending);
+    assert.equal(host.panels.length, 3);
+    assert.equal((await openDOM(t, host.panels.at(-1))).window.bodyViewer.getText(), 'two');
+    first.dispose();
+    ui.click('.request-items [index="0"]');
+    openViewerTab(ui, 'request');
+    await Promise.all(ui.pending);
+    assert.equal(host.panels.length, 4);
+});
+
 test('new body tabs preserve original payload, encoding, mode and read-only controls', async t => {
     const raw = '{"test":"</script><script>window.injected=1</script>"}';
     const item = entry(raw, Buffer.from(raw).toString('base64'), 'text/plain');
@@ -571,7 +716,7 @@ test('new body tabs preserve original payload, encoding, mode and read-only cont
     ui.click('.request-items [index="0"]', true);
     for (const source of sources) {
         ui.window.bodyViewers[source].setMode('hex');
-        ui.click('.subscript[data-open-source="' + source + '"]', true);
+        openViewerTab(ui, source);
         await Promise.all(ui.pending);
         const tab = await openDOM(t, host.panels.at(-1)), api = tab.window.bodyViewer;
         assert.equal(api.getMode(), 'hex');
@@ -596,7 +741,7 @@ test('image/audio/video previews bypass CodeMirror, revoke blobs and offer Hex i
         const media = viewerFor(ui, 'response').querySelector(selector);
         if (mime.startsWith('video') || mime.startsWith('audio')) { assert.equal(media.controls, true); assert.equal(media.autoplay, false); }
         assert.equal(ui.window.blobResources.size, 1);
-        ui.click('.subscript[data-open-source="response"]', true); await Promise.all(ui.pending);
+        openViewerTab(ui, 'response'); await Promise.all(ui.pending);
         const tab = await openDOM(t, host.panels.at(-1));
         assert.ok(tab.query(selector));
         api.setMode('hex'); assert.equal(ui.window.blobResources.size, 0);
@@ -620,7 +765,12 @@ test('HTML requires a fresh explicit confirmation before active preview in bodie
         assert.equal(start.textContent, '确认预览');
         start.click();
         const frame = viewer.querySelector('iframe');
-        view.window.dispatchEvent(new view.window.MessageEvent('message', { source: frame.contentWindow, data: { command: 'loadError', message: 'Untrusted preview message' } }));
+        for (const origin of ['null', 'https://preview.invalid']) {
+            const source = frame.contentWindow;
+            view.window.dispatchEvent(new view.window.MessageEvent('message', { source, origin, data: { command: 'loadError', message: 'Untrusted preview message' } }));
+            view.window.dispatchEvent(new view.window.MessageEvent('message', { source, origin, data: { command: 'setBodyViewMode', mode: 'text' } }));
+        }
+        assert.equal(api.getMode(), 'preview', 'An embedded preview cannot switch the viewer mode');
         assert.equal(view.query('.load-error'), null, 'Preview messages must not be mistaken for extension-host messages');
         assert.equal(viewer.querySelector('.body-html-consent'), null);
         assert.equal(viewer.querySelector('.body-note'), null);
@@ -649,7 +799,7 @@ test('HTML requires a fresh explicit confirmation before active preview in bodie
         assert.equal(api.getMode(), 'code');
         assert.equal(viewerFor(ui, source).querySelector('iframe'), null);
         checkGate(ui, viewerFor(ui, source), api);
-        ui.click('.subscript[data-open-source="' + source + '"]', true); await Promise.all(ui.pending);
+        openViewerTab(ui, source); await Promise.all(ui.pending);
         const tab = await openDOM(t, host.panels.at(-1));
         assert.equal(tab.window.bodyViewer.getMode(), 'preview');
         assert.equal(tab.query('iframe'), null, 'Opening a standalone preview must not inherit authorization');
@@ -688,11 +838,11 @@ test('large binary Hex renders only visible rows; empty bodies and missing-libra
     assert.equal(ui.window.bodyViewers.response.getMode(), 'hex');
     assert.ok(ui.window.document.querySelectorAll('.hex-row').length < 50);
     ui.click('.request-items [index="2"]');
-    const viewer = viewerFor(ui, 'response'), action = viewer.parentElement.querySelector('.open-new-tab');
+    const viewer = viewerFor(ui, 'response'), tools = viewer.querySelector('.body-viewer-tools');
     assert.equal(ui.window.getComputedStyle(viewer.parentElement).display, 'flex');
     assert.equal(ui.window.getComputedStyle(viewer.closest('.page')).overflow, 'hidden');
-    assert.equal(viewer.contains(action), false);
-    assert.equal(ui.window.getComputedStyle(action).flexShrink, '0');
+    assert.equal(viewer.parentElement.querySelector('.open-new-tab'), null);
+    assert.equal(ui.window.getComputedStyle(tools).flexShrink, '0');
     ui.window.HarBodyViewer.mount = () => { throw new Error('Simulated failure'); };
     ui.click('.request-items [index="1"]');
     assert.equal(viewer.parentElement.querySelector('.body-viewer-error').hidden, false);

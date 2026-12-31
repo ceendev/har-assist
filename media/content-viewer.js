@@ -19,8 +19,13 @@ window.HarAudit = { ...require('./audit-data'), ...require('./audit-table'), ...
 let hostApi;
 let copySequence = 0;
 const pendingCopies = new Map();
+function isHostMessage(event) {
+    // VS Code masks window.parent, but its outer frame posts from the same
+    // WebView origin. Sandboxed HTML previews have an opaque ("null") origin.
+    return event.origin !== 'null' && event.origin === window.origin;
+}
 window.addEventListener('message', event => {
-    if (event.source && event.source !== window && event.source !== window.parent) return;
+    if (!isHostMessage(event)) return;
     if (event.data && event.data.command === 'copyBodyResult') {
         const complete = pendingCopies.get(event.data.id);
         if (complete) complete(event.data.success);
@@ -203,16 +208,54 @@ function mount(container, text, mimeType, options = {}) {
     }
     for (const [key, label] of modes) {
         const button = node('button', '', label); button.type = 'button'; button.dataset.bodyMode = key;
-        button.addEventListener('click', () => setMode(key)); tools.append(button); buttons.set(key, button);
+        button.addEventListener('click', () => { if (key !== mode) setMode(key); });
+        tools.append(button); buttons.set(key, button);
     }
     const searchButton = node('button', 'body-search', '查找'); searchButton.type = 'button';
     searchButton.addEventListener('click', () => { if (editor) openSearchPanel(editor); else if (hex) hex.openSearch(); }); tools.append(searchButton);
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (editor) editor.requestMeasure(); }) : null;
-    if (observer) observer.observe(content);
+    const placeHint = typeof options.onOpenTab === 'function'
+        ? enableOpenTab(tools, searchButton, node('span', 'body-open-hint', '双击在新标签页打开'), () => {
+            if (!destroyed) options.onOpenTab(mode);
+        }) : null;
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+        if (editor) editor.requestMeasure();
+        if (placeHint) placeHint();
+    }) : null;
+    if (observer) {
+        observer.observe(content);
+        if (placeHint) observer.observe(searchButton);
+    }
     const initial = body.textual ? (body.language === 'text' ? 'text' : 'code') : body.preview ? 'preview' : 'hex';
     try { setMode(buttons.has(options.mode) ? options.mode : buttons.has(initial) ? initial : modes[0][0]); }
     catch (error) { api.destroy(); throw error; }
     return api;
 }
 
-window.HarBodyViewer = { describe, mount, prettyJSON, hexRow, previewHTML, setHostApi: api => { hostApi = api; } };
+function enableOpenTab(tools, searchButton, hint, open) {
+    const firstMode = tools.firstElementChild;
+    const lastMode = searchButton.previousElementSibling;
+    tools.tabIndex = 0;
+    tools.setAttribute('aria-label', '内容显示方式，双击或按 Enter 在新标签页打开');
+    hint.setAttribute('aria-hidden', 'true');
+    tools.append(hint);
+    tools.addEventListener('dblclick', open);
+    tools.addEventListener('keydown', event => {
+        if (event.target === tools && event.key === 'Enter' && !event.repeat) open();
+    });
+    // Keep the hint out of flex layout so hovering never shifts a button under the pointer.
+    function placeHint() {
+        if (!tools.matches(':hover, :focus-visible')) return;
+        const start = lastMode.offsetLeft + lastMode.offsetWidth;
+        const end = searchButton.hidden ? tools.clientWidth : searchButton.offsetLeft;
+        const lastButton = searchButton.hidden ? lastMode : searchButton;
+        const singleRow = lastButton.offsetTop < firstMode.offsetTop + firstMode.offsetHeight;
+        const fits = singleRow && end - start >= hint.offsetWidth + 12;
+        hint.classList.toggle('floating', !fits);
+        hint.style.left = fits ? (start + end) / 2 + 'px' : '';
+    }
+    tools.addEventListener('mouseenter', placeHint);
+    tools.addEventListener('focus', placeHint);
+    return placeHint;
+}
+
+window.HarBodyViewer = { describe, mount, prettyJSON, hexRow, previewHTML, isHostMessage, setHostApi: api => { hostApi = api; } };

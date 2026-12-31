@@ -2,6 +2,15 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.34
+
+- Double-click the mode bar in either Raw view, the request body or the
+  response body to open the current view in a separate tab. The hint appears
+  on hover, freeing a line for the content. Keyboard users can focus the bar
+  and press Enter.
+- Reuse the open tab for the same entry and view. Raw tabs keep the complete
+  HTTP message in text and Hex, including decoded Base64 body bytes.
+
 ## 0.1.33
 
 - Hide empty Inspector tabs for each request and response. Keep a tab selected

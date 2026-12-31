@@ -198,7 +198,7 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
             ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
             assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order','currency','quantity','amount','draw','date']);
         }
-        ui.click(parent + '.open-new-tab', true);
+        ui.click(parent + '.har-body-viewer .body-viewer-tools', true);
         await Promise.all(ui.pending);
         const tab = await openDOM(t, ui.host.panels.at(-1));
         assert.equal(tab.window.unsafe, undefined);
@@ -378,7 +378,7 @@ test('large numeric identifiers stay exact in the field tree, detached body and 
     ui.click('.request-panel [data-body-mode="audit"]');
     const values = ['—','null','""','false','0','"0"',id,'"' + id + '"','1.123456789012345678901'];
     assert.deepEqual(cells(ui.query('.request-panel .page.show'),'td:nth-child(2)'),values);
-    ui.click('.request-panel .open-new-tab',true);
+    ui.click('.request-panel .har-body-viewer .body-viewer-tools',true);
     await Promise.all(ui.pending);
     const body = await openDOM(t,host.panels.at(-1));
     assert.deepEqual(cells(body.query('#body-editor'),'td:nth-child(2)'),values);
@@ -445,7 +445,7 @@ test('the four audit notes have a hoverable preview of rendered content, includi
     assert.match(preview().textContent,/最后一行 90/);
     row.closest('.audit-viewport').dispatchEvent(new ui.window.Event('scroll'));
     assert.equal(preview(),null);
-    ui.click('.request-panel .open-new-tab',true);
+    ui.click('.request-panel .har-body-viewer .body-viewer-tools',true);
     await Promise.all(ui.pending);
     const body = await openDOM(t,ui.host.panels.at(-1));
     const otherRow = body.query('.audit-table').tBodies[0].rows[3];

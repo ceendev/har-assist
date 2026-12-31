@@ -22,6 +22,11 @@
         window.HarBodyViewer.setHostApi(acquireVsCodeApi());
         editor = window.HarBodyViewer.mount(container, payload.text, payload.mimeType, payload);
         window.bodyViewer = editor;
+        window.addEventListener("message", function (event) {
+            if (!window.HarBodyViewer.isHostMessage(event)) return;
+            var data = event.data;
+            if (data && data.command === "setBodyViewMode" && data.mode !== editor.getMode()) editor.setMode(data.mode);
+        });
     } catch (_) {
         container.textContent = "";
         var notice = document.createElement("p");

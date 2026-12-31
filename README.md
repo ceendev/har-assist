@@ -58,7 +58,10 @@ and interactive checks.
   requests and new tabs require their own confirmation. Relative resources resolve
   against the recorded request URL. The preview stays isolated from the VS Code
   host, and browser/site security policies still apply. HAR/source bytes stay unchanged.
-- Double-click the fixed open-tab hint to use the same viewer in a separate tab.
+- Double-click anywhere on the mode bar in either Raw view or body viewer
+  to open the current mode in a separate tab. Hover to see the hint, or
+  focus the bar and press Enter. Reopening the same view for the same entry
+  brings its tab back into focus.
 - Parse HAR data directly in the WebView, with available memory as the practical
   file-size limit.
 
@@ -72,6 +75,8 @@ scope (for example a URL, header value, or body).
 ### Inspector 选项卡和备注
 
 从 0.1.33 起，Inspector 会随当前记录显示有内容的选项卡。没有路径段时隐藏「路径」，查询参数和表单参数都为空时隐藏「参数」。请求头、响应头、Cookies 和正文分别判断。GET 请求有正文时照常显示「请求体」，只有审计树时也能查看对应的路径或正文。切换记录后，两侧各自保留仍有内容的选项卡，否则请求侧回到「总览」，响应侧回到「原始」。
+
+在请求和响应的「原始」「请求体」「响应体」中，鼠标移到「文本」「Hex」等按钮所在的标题栏时，会显示「双击在新标签页打开」。直接双击标题栏任意位置，或用键盘聚焦标题栏后按 `Enter`，即可在独立标签页查看当前模式。同一条记录的四个视图可分别打开，再次双击同一视图会切回已有标签页并同步显示模式。独立标签页内不会再打开副本。
 
 Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读展示，保留换行，按纯文本处理。空白备注不显示。选择「备注」或「全部」可搜索下列三个字段。
 
@@ -94,7 +99,7 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。编号取自 `log.entries` 的原始顺序，从 1 开始，在当前文件内唯一，筛选后保持不变。报告引用仍使用生产者写入的 `RequestAudit.id`。
 4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
 5. 选择「请求体 → 审计」，找到 `order → amount`。悬停在「描述」「输入」「算法」或「补充信息」上可查看全文或渲染后的 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
-6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击正文上方的「双击在新标签页打开」可在独立标签页查看同一模式。JSON、文本、Hex 等模式仍查看原始正文。
+6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击「审计」按钮所在的标题栏可在独立标签页查看审计树。JSON、文本、Hex 等模式仍查看原始正文。
 
 ![VS Code 中展开的九列审计树，样例订单金额为 90，点击复核得到 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
 

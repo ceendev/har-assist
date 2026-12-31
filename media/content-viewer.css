@@ -16,6 +16,20 @@
 .body-viewer button:disabled { cursor: default; opacity: .5; }
 .body-viewer-tools button { border-color: transparent; background: transparent; }
 .body-viewer-tools .body-search { margin-left: auto; }
+.body-viewer-tools[tabindex] { position: relative; cursor: pointer; user-select: none; }
+.body-open-hint {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    visibility: hidden; pointer-events: none; white-space: nowrap; width: max-content;
+    font: 12px/18px var(--vscode-font-family, sans-serif); color: var(--vscode-descriptionForeground, #666);
+}
+.body-viewer-tools:hover .body-open-hint, .body-viewer-tools:focus-visible .body-open-hint { visibility: visible; }
+.body-open-hint.floating {
+    top: 100%; transform: translateX(-50%); z-index: 10; padding: 2px 6px;
+    max-width: calc(100% - 16px); white-space: normal; border-radius: 3px;
+    color: var(--vscode-editorHoverWidget-foreground, var(--vscode-editor-foreground, #333));
+    background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background, #fff));
+    border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-panel-border, #ccc));
+}
 .body-viewer [hidden] { display: none !important; }
 .body-viewer-tools button.selected { color: var(--vscode-tab-activeForeground, #0673cf); border-bottom-color: var(--vscode-focusBorder, #0673cf); border-radius: 0; }
 .body-viewer :focus-visible { outline: 1px solid var(--vscode-focusBorder, #0673cf); outline-offset: -1px; }

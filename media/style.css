@@ -349,12 +349,6 @@ body {
     display: none !important;
 }
 
-.body-section > .open-new-tab {
-    flex: 0 0 auto;
-    padding: 0 0 6px;
-    cursor: pointer;
-}
-
 .body-viewer-error {
     margin-bottom: 8px;
     color: var(--vscode-errorForeground);
@@ -1251,7 +1245,7 @@ table.stack {
     transition: line-height ease 0.2s;
 }
 
-/* Keep the open-tab action outside the content's scroll area. */
+/* The viewer and its fallback manage their own scrolling. */
 .container.request-inspector .page.fitted-body {
     overflow: hidden;
 }
@@ -1402,16 +1396,6 @@ body.resizing-columns * {
 
 .templates {
     display: none;
-}
-
-.subscript {
-    display: block;
-    padding-top: 5px;
-    width: 100%;
-    text-align: center;
-    font-size: 0.85em;
-    opacity: 0.4;
-    user-select: none;
 }
 
 .img-preview {

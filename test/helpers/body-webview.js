@@ -94,7 +94,12 @@ async function openDOM(t, panel, entries = []) {
 	// jQuery schedules its ready callback after the load event.
 	await new Promise(resolve => setTimeout(resolve, 30));
 	const { window } = dom;
-	panel.webview.postMessage = async data => { window.dispatchEvent(new window.MessageEvent('message', { data })); return true; };
+	// VS Code masks window.parent. The host is a different window with the
+	// same WebView origin, unlike an opaque-origin sandboxed HTML preview.
+	panel.webview.postMessage = async data => {
+		window.dispatchEvent(new window.MessageEvent('message', { data, source: panel.webview, origin: window.origin }));
+		return true;
+	};
 	return {
 		window, messages, pending,
 		query: selector => window.document.querySelector(selector),

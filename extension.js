@@ -97,6 +97,7 @@ function renderHarEditor(panel, document, context) {
 		</html>`;
 
 	const sides = new Map();
+	const viewerTabs = new Map();
 	panel.webview.onDidReceiveMessage(async message => {
 		if (!message || typeof message !== 'object') return;
 		if (message.action === 'openAuditPanel' && ['context', 'audit'].includes(message.panel) && typeof message.auditLog === 'string') {
@@ -126,15 +127,32 @@ function renderHarEditor(panel, document, context) {
 			return;
 		}
 		if (message.action === 'openNewTab' && typeof message.text === 'string') {
-			const options = { encoding: message.encoding, mode: message.mode, baseURL: message.baseURL };
-			if (typeof message.auditLog === 'string' && Number.isSafeInteger(message.entryIndex) && message.entryIndex >= 0) {
-				options.auditLog = message.auditLog;
-				options.entryIndex = message.entryIndex;
-				options.source = message.source === 'request' ? 'request' : 'response';
+			const { entryIndex, source, mode, httpMessage } = message;
+			if (!Number.isSafeInteger(entryIndex) || entryIndex < 0 || !['request', 'response'].includes(source)) return;
+			const raw = httpMessage != null;
+			if (raw && (typeof httpMessage.prefix !== 'string' || typeof httpMessage.payload?.text !== 'string')) return;
+			const key = [entryIndex, source, raw ? 'raw' : 'body'].join('/');
+			const existing = viewerTabs.get(key);
+			if (existing) {
+				existing.reveal(existing.viewColumn);
+				await existing.webview.postMessage({ command: 'setBodyViewMode', mode });
+				return;
 			}
-			const mimeType = message.mimeType || (message.json ? 'application/json' : 'text/plain');
-			openViewer(context, 'body', message.source === 'request' ? 'HAR 请求体' : 'HAR 响应体', vscode.ViewColumn.Beside,
-				{ text: message.text, mimeType, ...options });
+			const side = source === 'request' ? '请求' : '响应';
+			const title = raw ? 'HAR 原始' + side : 'HAR ' + side + '体';
+			const data = { text: message.text, mode };
+			if (raw) {
+				data.mimeType = 'text/plain';
+				data.httpMessage = httpMessage;
+			} else {
+				data.mimeType = message.mimeType;
+				data.encoding = message.encoding;
+				data.baseURL = message.baseURL;
+				if (typeof message.auditLog === 'string') Object.assign(data, { auditLog: message.auditLog, entryIndex, source });
+			}
+			const viewer = openViewer(context, 'body', title, vscode.ViewColumn.Beside, data);
+			viewerTabs.set(key, viewer);
+			viewer.onDidDispose(() => viewerTabs.delete(key));
 			return;
 		}
 
