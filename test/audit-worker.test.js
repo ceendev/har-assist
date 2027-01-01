@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { Worker } = require('node:worker_threads');
 const path = require('node:path');
 const fs = require('node:fs');
-const root = process.env.HAR_ASSIST_TEST_ROOT || path.resolve(__dirname, '..');
+const root = process.env.HARCAT_TEST_ROOT || path.resolve(__dirname, '..');
 const workerPath = path.join(root,'dist/webview/audit-worker.bundle.js');
 const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/examples/har-audit-1.0.har'),'utf8')).log;
 

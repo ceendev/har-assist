@@ -16,7 +16,7 @@ assert.ok(manifest.activationEvents.includes('onCommand:harcat.open'));
 assert.ok(readme.includes('https://marketplace.visualstudio.com/items?itemName=suminwell.harcat'));
 assert.strictEqual(
 	manifest.description,
-	'Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports. Formerly Har Assist.'
+	'Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports.'
 );
 assert.strictEqual(manifest.repository.url, 'https://github.com/ceendev/harcat');
 assert.strictEqual(manifest.homepage, manifest.repository.url);

@@ -5,7 +5,7 @@ const { createRequire } = require('node:module');
 const { JSDOM, ResourceLoader, VirtualConsole } = require('jsdom');
 // Package checks run this same suite against the extracted VSIX, never falling
 // back to source-tree resources that a user would not have after installation.
-const root = process.env.HAR_ASSIST_TEST_ROOT || path.resolve(__dirname, '../..');
+const root = process.env.HARCAT_TEST_ROOT || path.resolve(__dirname, '../..');
 const mainPath = path.resolve(root, JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).main);
 const requireExtension = createRequire(mainPath);
 

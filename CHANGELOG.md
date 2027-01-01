@@ -1,13 +1,22 @@
 # Changelog
 
-All notable changes to Harcat (formerly Har Assist) are documented here.
+All notable changes to Harcat are documented here.
+
+## 0.2.2
+
+- Update links in the VS Code extension, npm CLI and documentation to
+  [ceendev/harcat](https://github.com/ceendev/harcat).
+- Use Harcat consistently in the Marketplace description and installation
+  guide. The extension ID and CLI command stay the same.
+- Use `HARCAT_VSIX` and `HARCAT_TEST_ROOT` for packaged extension tests.
 
 ## 0.2.1
 
 - Install **Harcat** as `suminwell.harcat`. The old `yeceen.har-assist` listing
   has been removed. To migrate, install Harcat and select it as the default
   editor for `*.har`.
-- Use the new `harcat.open` command and `harcat.editor` file association.
+- Update custom keybindings from `har-assist.open` to `harcat.open` and use
+  `harcat.editor` for file associations.
 - Install the companion CLI with `npm install -g @suminwell/harcat`. Run
   `harcat summary`, `harcat list` or `harcat issues` on a capture or stdin.
   The CLI and VS Code extension share the HAR Audit 1.0 and 2.0 reader.

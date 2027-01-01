@@ -7,7 +7,7 @@ const { promisify } = require('node:util');
 const { test } = require('node:test');
 const run = promisify(execFile);
 const root = path.resolve(__dirname, '..');
-const vsix = path.resolve(process.env.HARCAT_VSIX || process.env.HAR_ASSIST_VSIX || path.join(root, 'harcat.vsix'));
+const vsix = path.resolve(process.env.HARCAT_VSIX || path.join(root, 'harcat.vsix'));
 
 test('the actual VSIX stays lean and its isolated body viewers remain functional', async t => {
 	assert.ok(fs.existsSync(vsix), 'Build the VSIX first with npm run package');
@@ -81,7 +81,7 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	assert.equal(manifest.version, require('../package.json').version);
 	assert.equal(manifest.main, './dist/extension.js');
 	assert.ok(fs.existsSync(path.join(extensionRoot, manifest.icon)), 'Missing Marketplace icon');
-	const childEnv = { ...process.env, HAR_ASSIST_TEST_ROOT: extensionRoot };
+	const childEnv = { ...process.env, HARCAT_TEST_ROOT: extensionRoot };
 	// Start an independent runner; inheriting the parent test context can cause
 	// Node to skip the child suite silently instead of reporting its failures.
 	delete childEnv.NODE_TEST_CONTEXT;
@@ -110,7 +110,9 @@ test('Marketplace README links to both protocols and the published 2.0 producer 
 	assert.ok(readme.includes('https://marketplace.visualstudio.com/items?itemName=suminwell.harcat'));
 	assert.ok(readme.includes('https://www.npmjs.com/package/@suminwell/harcat'));
 	assert.ok(!readme.includes('npm install -g harcat'));
-	const repository = require('../package.json').repository.url;
+	const manifest = require('../package.json');
+	const repository = manifest.repository.url;
+	assert.ok(readme.includes(repository + '/tree/v' + manifest.version + ')'), 'Missing source link for this release');
 	for (const file of ['AUDITHAR2.0.md', 'AUDITHAR.md', 'THIRD_PARTY_NOTICES.md', 'src/cli/README.md', 'docs/examples/har-audit-2.0.d.ts',
 		'docs/examples/har-audit-2.0.example.har', 'docs/examples/har-audit-2.0.context-only.har']) {
 		assert.ok(fs.existsSync(path.join(root, file)), 'Missing repository file ' + file);

@@ -4,7 +4,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { JSDOM } = require('jsdom');
 
-const root = process.env.HAR_ASSIST_TEST_ROOT || path.resolve(__dirname, '..');
+const root = process.env.HARCAT_TEST_ROOT || path.resolve(__dirname, '..');
 const markup = fs.readFileSync(path.join(root, 'dist/webview/analyzer.html'), 'utf8');
 const script = fs.readFileSync(path.join(root, 'dist/webview/analyzer.js'), 'utf8');
 const jquery = fs.readFileSync(path.join(root, 'assets/vendor/jquery.min.js'), 'utf8');

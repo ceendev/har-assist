@@ -3,13 +3,13 @@
 Harcat has two independent distributions. The VS Code extension uses the
 Marketplace ID [`suminwell.harcat`](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat).
 The npm package [`@suminwell/harcat`](https://www.npmjs.com/package/@suminwell/harcat)
-provides the `harcat` executable. Existing Har Assist installations continue
-using their previous IDs. See the [migration instructions](README.md#install-in-vs-code).
+provides the `harcat` executable. See the [installation and migration instructions](README.md#install-in-vs-code).
 
 ## VS Code releases
 
-1. Update the version in `package.json` and `package-lock.json`. Document the
-   release in [CHANGELOG.md](CHANGELOG.md).
+1. Update the version in `package.json` and `package-lock.json`. Update the
+   version and source link in [README.md](README.md) and document the release
+   in [CHANGELOG.md](CHANGELOG.md).
 2. Run the checks below with Node.js 22 or later and install `harcat.vsix`
    in an isolated VS Code profile. Check a standard HAR and both audit formats.
 3. Push to `ceen`. [Build and Publish](.github/workflows/actions.yml) compares
