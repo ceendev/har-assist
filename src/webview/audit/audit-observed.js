@@ -25,7 +25,8 @@ function jsonRows(text) {
             }
         }
         const value = array ? children.map(x => x.value) : Object.fromEntries(children.map(x => [x.name,x.value]));
-        return {name,value,children};
+        // Re-serializing an object would discard duplicate keys and change key order.
+        return {name,value,children,rawJSON:text.slice(token.from,token.to)};
     }
     tree.iterate({enter(node) { if (node.type.isError) throw new SyntaxError('Invalid JSON'); }});
     const root = tree.topNode.firstChild;
@@ -34,16 +35,20 @@ function jsonRows(text) {
 }
 
 function bodyRows(request) {
-    const post = request.postData;
-    if (Array.isArray(post?.params) && post.params.length) {
-        const rows = post.params.filter(p => typeof p?.name === 'string').map(p =>
+    const params = request.postData?.params;
+    if (Array.isArray(params) && params.length) {
+        const rows = params.filter(p => typeof p?.name === 'string').map(p =>
             ({name:p.name,value:p.value === undefined ? p.fileName : p.value}));
         return {rows,form:true};
     }
-    if (!post || typeof post.text !== 'string' || !post.text) return {rows:[]};
-    const header = Array.isArray(request.headers) && request.headers.find(p => String(p?.name).toLowerCase() === 'content-type');
-    const mime = post.mimeType || header?.value || '';
-    const text = post.encoding === 'base64' ? describe(post.text,mime,post.encoding).text : post.text;
+    return textRows(request.postData,request.headers);
+}
+
+function textRows(body, headers) {
+    if (typeof body?.text !== 'string' || !body.text) return {rows:[]};
+    const header = Array.isArray(headers) && headers.find(p => String(p?.name).toLowerCase() === 'content-type');
+    const mime = body.mimeType || header?.value || '';
+    const text = body.encoding === 'base64' ? describe(body.text,mime,body.encoding).text : body.text;
     // A recorder may save decoded JSON while retaining the wire Content-Type.
     if (/^\s*[[{]/.test(text) || /json/i.test(mime)) {
         try { return jsonRows(text); }
@@ -61,6 +66,7 @@ function keyPart(name) {
 
 function observe(result, node, location, coverage) {
     node.location = location;
+    if (node.derived) node.derived = false;
     if (coverage && !node.children?.length && (!node.audit || !Object.keys(node.audit).length)) {
         node.missing = true;
         result.missing.push({status:'missing', entry:result.entry, index:result.index, node});
@@ -80,7 +86,7 @@ function matchBody(result, rows, audits, base, parent, coverage, array = false, 
         if (!byName.has(key)) byName.set(key,[]);
         byName.get(key).push(node);
     });
-    return rows.map(({name,value,children}) => {
+    return rows.map(({name,value,children,rawJSON}) => {
         const candidates = byName.get(name) || indexed?.(name) || [];
         const duplicate = counts.get(name) > 1;
         const index = positions.get(name) || 0;
@@ -94,15 +100,23 @@ function matchBody(result, rows, audits, base, parent, coverage, array = false, 
             if (match < 0) match = candidates.findIndex(n => n.value === undefined);
         }
         const node = match < 0 ? {} : candidates.splice(match,1)[0] || {};
-        node.name = name;
-        node.value = value;
         const path = parent + (array ? name : keyPart(name)) + (duplicate ? '[' + index + ']' : '');
         // A writer may label array items "items[0]" at the parent level.
         // Derive that key from the captured array; a literal sibling wins.
         const indexedItem = Array.isArray(value) && !node.audit && !duplicate
             ? suffix => !counts.has(name + suffix) && byName.get(name + suffix) : undefined;
-        node.children = children?.length ? matchBody(result,children,node.audit?.children,
+        const nested = children?.length ? matchBody(result,children,node.audit?.children,
             node.pointer + '/children',path,coverage,Array.isArray(value),indexedItem) : [];
+        // The optional response extension is display-only. Match origins, but
+        // keep its values, order and membership out of the request report.
+        if (result.displayOnly) {
+            if (node.derived) node.derived = false;
+            return node;
+        }
+        node.name = name;
+        node.value = value;
+        if (rawJSON !== undefined) node.rawJSON = rawJSON;
+        node.children = nested;
         return observe(result,node,{path,location:'请求体',name:path.slice(4).replace(/^\./,'')},coverage);
     });
 }
@@ -177,17 +191,7 @@ function alignPairs(result, key) {
     });
 }
 
-function alignObserved(result, coverage) {
-    const {request} = result.entry;
-    alignURL(result,coverage);
-    if (coverage) {
-        alignPairs(result,'queryString');
-        alignPairs(result,'headers');
-    }
-    let audits = request._audit?.postData;
-    if (!coverage && !Array.isArray(audits)) return;
-    const {rows,array,form} = bodyRows(request);
-    let base = '/_audit/postData';
+function alignBody(result, {rows,array}, audits, base, coverage) {
     if (array && Array.isArray(audits)) {
         const wrapper = audits.findIndex(a => a?.name === '$body' && Array.isArray(a.children));
         if (wrapper !== -1) {
@@ -195,8 +199,34 @@ function alignObserved(result, coverage) {
             audits = audits[wrapper].children;
         }
     }
-    result.groups.request = matchBody(result,rows,audits,base,'body',coverage,array);
-    if (form) result.groups['obj.request.postData.params'] = result.groups.request;
+    return matchBody(result,rows,audits,base,'body',coverage,array);
 }
 
-module.exports = { alignObserved, pathRows };
+function alignResponse(response, nodes, childrenOf) {
+    if (!response?.content?.text || !nodes.some(n => n.audit.children?.length)) return;
+    const fields = new Map();
+    const stack = nodes.slice();
+    while (stack.length) {
+        const node = stack.pop();
+        fields.set(node.pointer, node);
+        for (const child of childrenOf(node)) stack.push(child);
+    }
+    alignBody({fields, displayOnly:true}, textRows(response.content,response.headers),
+        response._audit.content, '/_audit/content', false);
+}
+
+function alignObserved(result, coverage) {
+    const {request} = result.entry;
+    alignURL(result,coverage);
+    if (coverage) {
+        alignPairs(result,'queryString');
+        alignPairs(result,'headers');
+    }
+    const audits = request._audit?.postData;
+    if (!coverage && !Array.isArray(audits)) return;
+    const body = bodyRows(request);
+    result.groups.request = alignBody(result,body,audits,'/_audit/postData',coverage);
+    if (body.form) result.groups['obj.request.postData.params'] = result.groups.request;
+}
+
+module.exports = { alignObserved, alignResponse, pathRows };

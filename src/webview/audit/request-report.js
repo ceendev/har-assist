@@ -1,7 +1,7 @@
 /* eslint-env browser */
-const { display, displayValue, own, statusText, label, fieldLocation } = require('./audit-data');
+const { display, displayValue, fieldValue, own, statusText, label, fieldLocation } = require('./audit-data');
 const { element } = require('../dom');
-const { icon, button, appendRich, warnings, verdict, stats } = require('./audit-ui');
+const { icon, button, markDerived, appendRich, warnings, verdict, stats } = require('./audit-ui');
 const { setupReportWindow } = require('./report-window');
 
 let activeReport;
@@ -105,7 +105,7 @@ function todoRow(file, result, issue, index, columns) {
     const {node, status} = issue;
     const data = node ? fieldLocation(result, node) : {name:'整条请求', path:'整条请求'};
     if (node) {
-        data.value = displayValue(node.value);
+        data.value = fieldValue(node);
         if (own(node.audit, 'expected')) data.expected = displayValue(node.audit.expected);
         if (node.audit?.ownership) data.owner = display(node.audit.ownership);
     }
@@ -113,6 +113,7 @@ function todoRow(file, result, issue, index, columns) {
     body.dataset.status = status;
     const row = body.insertRow();
     row.className = 'todo-row';
+    if (node?.derived) markDerived(row);
     const detail = body.insertRow();
     detail.className = 'todo-detail';
     detail.id = 'todo-detail-' + index;

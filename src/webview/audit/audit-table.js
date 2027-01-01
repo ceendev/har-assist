@@ -1,6 +1,7 @@
 /* eslint-env browser */
-const { display, displayValue, label, childFields, validStatus } = require('./audit-data');
-const { renderNoteCell } = require('./audit-hover');
+const { display, displayValue, label, tableChildren, validStatus } = require('./audit-data');
+const { markDerived } = require('./audit-ui');
+const { renderNoteCell, renderValueCell } = require('./audit-hover');
 const { element } = require('../dom');
 
 const columns = [
@@ -69,10 +70,11 @@ function renderTable(container, nodes, scope) {
     const stack = nodes.map(node => ({ node, depth: 0 })).reverse();
     while (stack.length) {
         const { node, depth } = stack.pop();
-        const children = childFields(node);
+        const children = tableChildren(node);
         const a = node.audit || {};
         const row = body.insertRow();
         row.dataset.depth = depth;
+        if (node.derived) markDerived(row);
         const name = element('div', 'audit-name');
         name.style.setProperty('--depth', depth);
         row.insertCell().append(name);
@@ -96,10 +98,7 @@ function renderTable(container, nodes, scope) {
             for (let i = children.length - 1; i >= 0; i--) stack.push({node: children[i], depth: depth + 1});
         } else name.classList.add('audit-leaf');
         name.append(element('span', '', display(node.name)));
-        const value = row.insertCell();
-        if (node.children?.length && typeof node.value === 'object' && node.value !== null) {
-            value.append(element('span','audit-muted',children.length + (Array.isArray(node.value) ? ' 个元素' : ' 个字段')));
-        } else value.textContent = displayValue(node.value);
+        renderValueCell(row.insertCell(),node);
         row.insertCell().textContent = displayValue(a.expected);
         row.insertCell().textContent = display(a.ownership);
         const context = { ...scope, node, audit:node.audit };

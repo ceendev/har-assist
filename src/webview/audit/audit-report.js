@@ -1,8 +1,8 @@
 /* eslint-env browser */
-const { record, own, display, displayValue, statusText, countKey, label, fieldLocation, stringify } = require('./audit-data');
+const { record, own, display, displayValue, fieldValue, statusText, countKey, label, fieldLocation, stringify } = require('./audit-data');
 const { element } = require('../dom');
 const { setupPlatformFilter } = require('../toolbar/platform-filter');
-const { icon, button, appendRich, warnings, verdict, stats, sourceView } = require('./audit-ui');
+const { icon, button, markDerived, appendRich, warnings, verdict, stats, sourceView } = require('./audit-ui');
 const { jsonLanguage } = require('@codemirror/lang-json');
 
 function reportHeader(file, report) {
@@ -79,13 +79,14 @@ function groupIssues(file) {
         const name = request ? named || '请求 #' + (request.index + 1) : fileLevel ? '文件级异常' : '无法定位';
         const path = node ? fieldLocation(request,node).path : request ? '整条请求' : display(item?.pointer ?? item?.code);
         const owner = node?.audit?.ownership;
+        const derived = !!node?.derived;
         // Never guess matches for file errors, bad pointers or anonymous requests.
         const key = request && named && JSON.stringify([
-            request.platform, request.platformVersion, name, level, path, issue.pointer, owner, status, item?.code
+            request.platform, request.platformVersion, name, level, path, issue.pointer, derived, owner, status, item?.code
         ]);
         let group = key && matches.get(key);
         if (!group) {
-            group = {status,level,name,path,owner,request,hits:[]};
+            group = {status,level,name,path,derived,owner,request,hits:[]};
             if (key) matches.set(key,group);
             groups.push(group);
         }
@@ -109,11 +110,11 @@ function occurrence(file, {issue,request}) {
         const comparison = element('div','issue-compare');
         const value = (name,v) => {
             const field = element('div','issue-value');
-            field.append(element('span','audit-muted',name),element('code','',displayValue(v)));
+            field.append(element('span','audit-muted',name),element('code','',v));
             comparison.append(field);
         };
-        value('值',node.value);
-        if (own(audit,'expected')) value('预期值',audit.expected);
+        value('值',fieldValue(node));
+        if (own(audit,'expected')) value('预期值',displayValue(audit.expected));
         hit.append(comparison);
     }
     const scope = {file,entry,node,audit:audit || file.log._audit};
@@ -130,6 +131,7 @@ function issueRow(file, group, i) {
     body.dataset.status = status;
     body.dataset.level = level;
     const row = element('tr','issue-row');
+    if (group.derived) markDerived(row);
     const detail = element('tr','issue-detail');
     detail.id = 'issue-details-' + i;
     detail.hidden = true;

@@ -211,7 +211,38 @@ test('audited URL, header and parameter trees show nine direct columns and prese
     assert.equal(ui.query('.request-path .data-table-column-resizer').getAttribute('role'), 'separator');
 });
 
-test('audited bodies keep modes and nested fields in both Inspector and a detached view', async t => {
+test('audited host, segments, repeated pairs and form fields distinguish only their analyzed descendants', async t => {
+    const log = sample();
+    delete log._audit;
+    const req = log.entries[0].request;
+    const children = [{name:'parsed',value:'A',children:[{name:'part',value:0}]}];
+    req._audit.url.host.children = children;
+    req._audit.url.path.children[0].children = children;
+    req.queryString[1]._audit.children = children;
+    req.headers[2]._audit.children = children;
+    req.postData = {mimeType:'multipart/form-data', params:[{name:'k',value:'raw'},{name:'k',value:'packed'}]};
+    req._audit.postData = [{name:'k',value:'packed',children}];
+    const ui = await showLog(t, log);
+    ui.click('.request-items [index="0"]',true);
+    const marked = 'tr[aria-description="审计解析的子字段"] td:first-child';
+    for (const [table, names] of [
+        ['requestHost',['主机','parsed','part']],
+        ['requestPath',['路径','segment[0]','parsed','part']],
+        ['obj.request.queryString',['tag','tag','parsed','part']],
+        ['obj.request.headers',['Host','Content-Type','X-Label','parsed','part','X-Label']],
+        ['obj.request.postData.params',['k','k','parsed','part']]
+    ]) {
+        const tree = ui.query('[data-table="' + table + '"]');
+        assert.deepEqual(cells(tree,'tbody td:first-child'), names,table);
+        assert.deepEqual(cells(tree,marked),['parsed','part'],table);
+    }
+    ui.click('.request-panel .tab[name="请求体"]');
+    const viewer = ui.query('.request-panel .har-body-viewer');
+    assert.deepEqual(cells(viewer,'tbody td:nth-child(2)'),['raw','packed','A','0']);
+    assert.deepEqual(cells(viewer,marked),['parsed','part']);
+});
+
+test('audited bodies distinguish computed children from captured fields in Inspector and detached views', async t => {
     const log = sample();
     const first = log.entries[0];
     first.response._audit = { content: [{name:'ok', value:true, status:'passed'}] };
@@ -221,6 +252,7 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
     body.order.amount = 87;
     body.order.extra = {unsent:false};
     first.request.postData.text = JSON.stringify(body);
+    first.request._audit.postData.push({name:'absent',children:[{name:'notCaptured'}]});
     const ui = await showLog(t, log);
     ui.click('.request-items [index="0"]', true);
     ui.click('.response-panel .tab[name="响应头"]');
@@ -233,14 +265,20 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
         ui.click(parent + '[data-body-mode="audit"]');
         assert.ok(viewer.querySelector('.body-search').hidden);
         const names = source === 'request'
-            ? ['order','currency','quantity','amount','draw','date','extra','unsent'] : ['ok'];
+            ? ['order','currency','quantity','amount','unitPrice','quantity','draw','date','extra','unsent'] : ['ok'];
         assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'),names);
         assert.deepEqual(cells(viewer,'th'), labels);
         if (source === 'request') {
-            assert.equal(viewer.querySelector('tbody tr:first-child td:nth-child(2)').textContent,'6 个字段');
+            assert.equal(viewer.querySelector('tbody tr:first-child td:nth-child(2)').textContent,JSON.stringify(body.order));
             assert.deepEqual(cells(viewer,'tbody tr:last-child td'),['unsent','false','—','—','—','—','—','—','审计缺失']);
             assert.deepEqual(cells(viewer,'tbody tr:nth-child(4) td').slice(1,4),['87','100','复合字段']);
-            ui.click(parent + '.har-body-viewer [data-depth="1"] .audit-toggle');
+            assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:first-child'), ['unitPrice','quantity']);
+            assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:nth-child(2)'), ['50','2']);
+            assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:last-child'), ['—','—']);
+            ui.click(parent + '.har-body-viewer [aria-label="展开或折叠 amount"]');
+            assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order','currency','quantity','amount','draw','date','extra','unsent']);
+            ui.click(parent + '.har-body-viewer [aria-label="展开或折叠 amount"]');
+            ui.click(parent + '.har-body-viewer [aria-label="展开或折叠 extra"]');
             ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
             assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order']);
             ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
@@ -254,8 +292,10 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
         assert.deepEqual(cells(tab.query('#body-editor'),'th'), labels);
         assert.deepEqual(cells(tab.query('#body-editor'),'td:first-child'), names);
         if (source === 'request') {
+            assert.equal(tab.query('tbody tr:first-child td:nth-child(2)').textContent,JSON.stringify(body.order));
             assert.equal(tab.query('tbody tr:last-child td:last-child').textContent,'审计缺失');
             assert.equal(tab.query('tbody tr:nth-child(4) td:nth-child(2)').textContent,'87');
+            assert.deepEqual(cells(tab.query('#body-editor'), 'tr[aria-description="审计解析的子字段"] td:first-child'), ['unitPrice','quantity']);
         }
         tab.click('[data-body-mode="text"]');
         assert.equal(tab.window.bodyViewer.getText(), source === 'request' ? first.request.postData.text : first.response.content.text);
@@ -263,6 +303,72 @@ test('audited bodies keep modes and nested fields in both Inspector and a detach
     ui.click('.request-items [index="1"]');
     assert.ok(ui.query('.request-panel [data-body-mode="audit"]'));
     assert.equal(ui.query('.response-panel [data-body-mode="audit"]'),null);
+});
+
+test('nested values keep the captured JSON text and only extra analysis follows the original children', async t => {
+    const product = '{"id":9223372036854775807,"label":"<b>copy me</b>"}';
+    const items = '[ ' + product + ', null ]';
+    const payload = '{ "items":' + items + ', "rank":1, "rank":2 }';
+    const item = entry('{"payload":' + payload + '}');
+    item.request._audit = {id:'test',name:'Read',postData:[{
+        name:'payload',status:'failed',value:'stale',children:[
+            {name:'kind',value:'parsed'},
+            {name:'items',children:[{name:'[0]',children:[{name:'id'}, {name:'source',value:'parsed'}]}]}
+        ]
+    }]};
+    const log = {entries:[item],_audit:{
+        id:'report', name:'Demo', version:'1.0', producer:{name:'Test'},
+        summary:{requests:1,passed:0,failed:1,unaudited:0,unauditable:0,errors:0},
+        failed:[{requestId:'test',pointer:'/_audit/postData/0'}], unaudited:[], unauditable:[], errors:[]
+    }};
+    const ui = await showLog(t,log);
+    const table = auditedBody(ui);
+    assert.deepEqual(cells(table,'tbody td:first-child'),['payload','items','[0]','id','label','source','[1]','rank','rank','kind']);
+    assert.deepEqual(cells(table,'tr[aria-description="审计解析的子字段"] td:first-child'),['source','kind']);
+    assert.deepEqual(cells(table,'tbody td:nth-child(2)'),[
+        payload,items,product,'9223372036854775807','<b>copy me</b>','parsed','null','1','2','parsed'
+    ]);
+    assert.equal(table.querySelector('b'),null);
+    const value = table.tBodies[0].rows[0].cells[1];
+    value.dispatchEvent(new ui.window.MouseEvent('mouseover',{bubbles:true}));
+    await new Promise(resolve => setTimeout(resolve,350));
+    const preview = ui.query('.audit-hover[aria-label="值"]');
+    assert.equal(preview?.textContent,payload);
+    assert.equal(preview.querySelector('b'),null);
+    ui.window.document.dispatchEvent(new ui.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert.equal(ui.query('.audit-hover'),null);
+    ui.click('.request-items [index="0"] .audit-report-button');
+    ui.click('.audit-issue[data-status="failed"] .todo-toggle');
+    assert.equal(ui.query('.todo-comparison dd').textContent,payload);
+    ui.click('.audit-close');
+    const panel = await openSide(t,ui,'audit');
+    panel.click('.audit-issue[data-status="failed"] .issue-toggle');
+    assert.equal(panel.query('.issue-compare code').textContent,payload);
+});
+
+test('response tables leave captured JSON children unmarked and distinguish nested header and content analysis', async t => {
+    const item = entry('', '{"data":{"items":[{"id":"A-42"}]}}');
+    // Only request postData uses params. An unrelated extension cannot replace response text.
+    item.response.content.params = [{name:'other',value:'unrelated'}];
+    item.response.headers = [{name:'Set-Cookie',value:'sid=1',_audit:{children:[{name:'sid',value:'1'}]}}];
+    item.response._audit = {content:[{name:'data',children:[{name:'items',children:[{
+        name:'[0]',children:[{name:'id',value:'A-42',children:[{name:'prefix',value:'A'}]}, {name:'kind',value:'test'}]
+    }]}]}]};
+    const ui = await showLog(t,{entries:[item]});
+    const marked = 'tr[aria-description="审计解析的子字段"] td:first-child';
+    ui.click('.request-items [index="0"]',true);
+    assert.equal(ui.query('.audit-report-button'),null);
+    ui.click('.response-panel .tab[name="响应头"]');
+    assert.deepEqual(cells(ui.query('.response-panel .page.show'),marked),['sid']);
+    ui.click('.response-panel .tab[name="响应体"]');
+    ui.click('.response-panel [data-body-mode="audit"]');
+    const viewer = ui.query('.response-panel .har-body-viewer');
+    assert.deepEqual(cells(viewer,'tbody td:first-child'),['data','items','[0]','id','prefix','kind']);
+    assert.deepEqual(cells(viewer,marked),['prefix','kind']);
+    ui.click('.response-panel .har-body-viewer .body-viewer-tools',true);
+    await Promise.all(ui.pending);
+    const tab = await openDOM(t,ui.host.panels.at(-1));
+    assert.deepEqual(cells(tab.query('#body-editor'),marked),['prefix','kind']);
 });
 
 test('a root path verdict remains visible but audit-only rows never invent a request body', async t => {
@@ -497,6 +603,42 @@ test('request report keeps the last todo in view when switching between body and
     content.scrollTop = 0;
     ui.click('.audit-maximize');
     assert.equal(content.scrollTop, 550);
+});
+
+test('reports distinguish an analyzed child from a captured field at the same path and pointer', async t => {
+    const make = (id, value) => {
+        const item = entry(JSON.stringify({payload:value}));
+        item.request._audit = {id, name:'Read', postData:[{
+            name:'payload', children:[{name:'code', value:17, expected:19, status:'failed'}]
+        }]};
+        return item;
+    };
+    const pointer = '/_audit/postData/0/children/0';
+    const log = {entries:[make('derived','A17'), make('captured',{code:17})], _audit:{
+        id:'demo', name:'Demo', version:'1.0', producer:{name:'Test'},
+        summary:{requests:2,passed:0,failed:2,unaudited:0,unauditable:0,errors:0},
+        failed:[{requestId:'derived',pointer},{requestId:'captured',pointer}], unaudited:[], unauditable:[], errors:[]
+    }};
+    const ui = await showLog(t, log);
+    const marked = '[aria-description="审计解析的子字段"]';
+    for (const index of [0,1]) {
+        ui.click('.request-items [index="' + index + '"] .audit-report-button');
+        const dialog = ui.query('.audit-dialog');
+        assert.deepEqual(cells(dialog,'.todo-row' + marked + ' .todo-name'), index ? [] : ['payload.code']);
+        ui.click('.todo-toggle');
+        assert.equal(!!ui.query('.todo-row' + marked), index === 0);
+        assert.deepEqual(cells(dialog, '.todo-comparison dd'), ['17','19']);
+        ui.click('.audit-close');
+    }
+    const page = await openSide(t,ui,'audit');
+    const panel = page.query('.file-report');
+    assert.equal(panel.querySelector('.audit-warnings'),null);
+    page.click('[data-issue-filter="failed"]');
+    assert.deepEqual(cells(panel, '.audit-issue:not([hidden]) .issue-path'), ['body.payload.code','body.payload.code']);
+    assert.deepEqual(cells(panel, '.issue-row' + marked + ' .issue-id'), ['#1']);
+    assert.equal(panel.querySelector('.field-summary [data-status="failed"] strong').textContent, '2');
+    page.click('[data-report-mode="raw"]');
+    assert.deepEqual(JSON.parse(page.query('.report-raw pre').textContent),log._audit);
 });
 
 test('local fields alone can open their report without displaying either file button', async t => {

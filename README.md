@@ -39,6 +39,9 @@ and interactive checks.
   expand into a nine-column tree with values and expected values side by side.
   Hover over descriptions, inputs, algorithms and additional information to read
   full notes and interact with rendered HTML.
+- A light teal background identifies child fields derived by the audit in
+  field trees and reports. Captured JSON objects and arrays show their original
+  text in the value column. Hover over a long value to read or copy it in full.
 - With a file report, **审计缺失** marks captured fields without matching audit
   information. **未审计** is an explicit decision from the producer. Both the
   Inspector and detached editors build the body tree from `request.postData`.
@@ -121,10 +124,12 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 2. 点第一行「报告」列的「6 项」查看本次请求的统计和待办。第二行重试有 14 项待办。第三行未提供审计，仍可查看本地发现的 3 项缺失。普通 HAR 隐藏报告列。
 3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。编号取自 `log.entries` 的原始顺序，从 1 开始，在当前文件内唯一，筛选后保持不变。报告引用仍使用生产者写入的 `RequestAudit.id`。
 4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
-5. 选择「请求体 → 审计」，找到 `order → amount`。悬停在「描述」「输入」「算法」或「补充信息」上可查看全文或渲染后的 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
+5. 选择「请求体 → 审计」。`order` 的「值」显示抓包中的 JSON，悬停可查看、选取和复制全文。原始字段 `order.quantity` 保留原底色。`amount` 下的 `unitPrice` 和 `quantity` 是审计额外解析的子字段，两行都用**淡青色底纹**标出。
 6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击「审计」按钮所在的标题栏可在独立标签页查看审计树。JSON、文本、Hex 等模式仍查看原始正文。
 
-![展开的九列请求体审计树，样例订单金额为 90，点击复核得到 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
+![订单金额的原始值为 90，复核结果为 100，淡青色标出审计解析的单价和数量](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
+
+悬停在「描述」「输入」「算法」或「补充信息」上可查看全文或渲染后的 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
 
 上下文和审计入口分别由 `log._context` 与 `log._audit` 或 `log._script` 控制。普通 HAR 和 Reqable 文件无需转换。常规主机表只显示主机地址，普通路径表仍按「序号」「路径值」逐段展示。响应头和响应体可复用树表展示，1.0 生产者只需写请求侧审计。响应字段不参与报告统计。
 
@@ -141,7 +146,9 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 | 对象或数组仅用于组织子字段 | 结论显示 `—` | 逐个检查子项，父级不重复计数 |
 | 文件未保存正文 | 不从审计树生成正文 | 保留报告中的结论，无法推断未记录的正文还有哪些字段 |
 
-Inspector 和独立正文页使用同一份字段列表。原始值取自抓包。仅在审计中出现的计算依据仍可供算法引用。缺失项由查看器推导，原始 `log._audit`、请求审计和各项引用保持不变。
+Inspector 和独立正文页使用同一份字段列表。请求体的顶层字段取自 `request.postData`。对象和数组保留原始 JSON 文本，包括键的顺序、重复键和大整数。原生子字段、数组元素和 URL 路径段保留原底色。
+
+从 0.1.42 起，已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。额外子字段不会增加本地缺失数。原始 `log._audit`、请求审计和各项引用保持不变。
 
 ### 查看单条请求报告
 

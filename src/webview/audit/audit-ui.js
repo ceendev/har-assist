@@ -16,6 +16,10 @@ function button(className, title, onClick) {
     b.addEventListener('click', onClick);
     return b;
 }
+function markDerived(row) {
+    row.classList.add('audit-derived');
+    row.setAttribute('aria-description', '审计解析的子字段');
+}
 function appendRich(parent, text, scope) {
     if (text === undefined) return;
     const note = element('div', 'audit-note');
@@ -80,4 +84,4 @@ function sourceView(text, language, title) {
     return source;
 }
 
-module.exports = { icon, button, appendRich, warnings, verdict, stats, original, sourceView };
+module.exports = { icon, button, markDerived, appendRich, warnings, verdict, stats, original, sourceView };

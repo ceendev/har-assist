@@ -1,6 +1,6 @@
 // Audit nodes keep their original HAR array position, even if a name and value repeat.
 const { parse, stringify, isSafeNumber, isLosslessNumber, LosslessNumber, isNumber } = require('lossless-json');
-const { alignObserved, pathRows } = require('./audit-observed');
+const { alignObserved, alignResponse, pathRows } = require('./audit-observed');
 const record = value => value && typeof value === 'object' && !Array.isArray(value) && !isLosslessNumber(value);
 function parseAuditJSON(text) {
     // Keep the native parser for ordinary captures. Retain only numbers that
@@ -45,6 +45,9 @@ function displayValue(value) {
     if (typeof value === 'string' && (isNumber(value) || ['true','false','null','—'].includes(value))) return JSON.stringify(value);
     return display(value);
 }
+function fieldValue(node) {
+    return node.rawJSON ?? displayValue(node.value);
+}
 function field(audit, pointer, name, value) {
     return { audit, pointer, name: name ?? audit?.name, value: value === undefined ? audit?.value : value };
 }
@@ -56,15 +59,34 @@ function pairs(array, base) {
     return array.map((p, i) => field(record(p?._audit) ? p._audit : undefined,
         base + '/' + i + '/_audit', p?.name, p?.value));
 }
+// Keep one node per producer pointer so matching a captured child also updates
+// its origin in the two reports. Never put presentation state on the HAR.
+function auditChildren(node) {
+    if (!Array.isArray(node.audit?.children)) return [];
+    if (!node.auditChildren) {
+        node.auditChildren = fields(node.audit.children, node.pointer + '/children');
+        for (const child of node.auditChildren) child.derived = true;
+    }
+    return node.auditChildren;
+}
 function childFields(node) {
-    return node.children || fields(node.audit?.children, node.pointer + '/children');
+    return node.children || auditChildren(node);
+}
+function tableChildren(node) {
+    if (!node.children) return auditChildren(node);
+    if (!node.audit?.children?.length) return node.children;
+    // Keep the recorded order and count separate from the extra analysis.
+    const extra = auditChildren(node).filter(child => child.derived);
+    return extra.length ? node.children.concat(extra) : node.children;
 }
 function groupsFor({response}, result) {
     // A response may supply display-only extensions even with no request audit.
     if (result) return result.groups;
+    const content = fields(response?._audit?.content, '/_audit/content');
+    alignResponse(response,content,auditChildren);
     return {
         'obj.response.headers': pairs(response?.headers, '/headers'),
-        response: fields(response?._audit?.content, '/_audit/content')
+        response: content
     };
 }
 function producerGroups(entry) {
@@ -296,4 +318,8 @@ function inspectLog(log) {
     return file;
 }
 
-module.exports = { record, list, own, statusText, validStatus, label, display, displayValue, groupsFor, pathRows, childFields, fieldLocation, inspectLog, countKey, parseAuditJSON, readCapture, stringify };
+module.exports = {
+    record, list, own, statusText, validStatus, label, display, displayValue, fieldValue,
+    groupsFor, pathRows, childFields, tableChildren, fieldLocation, inspectLog, countKey,
+    parseAuditJSON, readCapture, stringify
+};

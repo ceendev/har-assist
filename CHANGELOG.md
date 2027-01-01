@@ -2,6 +2,17 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.42
+
+- Highlight child fields derived by the audit in light teal across the
+  Inspector, detached body tabs, request reports and file issue lists.
+  Captured JSON fields, array elements and URL path segments keep their
+  usual backgrounds. Extra children appear under matching fields without
+  adding top-level body fields or changing coverage counts.
+- Show the original JSON text for objects and arrays in the value column.
+  Hover to read or copy the full value, including duplicate keys and large
+  numbers. Report details show the same captured values.
+
 ## 0.1.41
 
 - Drag a request report by its title bar, resize it from any edge or corner,

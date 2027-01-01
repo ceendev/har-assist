@@ -1,8 +1,9 @@
 /* eslint-env browser */
+const { fieldValue } = require('./audit-data');
 const { renderFragment } = require('./audit-fragment');
 const { connectPreview } = require('./audit-interaction');
 
-// Only one note is open per WebView. Mount it outside the nested scroll panes.
+// Only one preview is open per WebView. Mount it outside the nested scroll panes.
 let active;
 function dismiss() {
     if (!active) return;
@@ -52,6 +53,7 @@ function enter(cell, content) {
     dismiss();
     const popup = document.createElement('div');
     popup.className = 'audit-hover';
+    if (content.classList.contains('audit-cell-json')) popup.classList.add('audit-hover-json');
     popup.tabIndex = 0;
     popup.setAttribute('role', 'region');
     popup.setAttribute('aria-label', cell.closest('table').tHead.rows[0].cells[cell.cellIndex].textContent);
@@ -91,13 +93,23 @@ function enter(cell, content) {
     }, 240);
 }
 
-function renderNoteCell(cell, text, context) {
-    if (typeof text !== 'string' || !text.trim()) return renderFragment(cell, text, context);
+function previewContent(cell, className) {
     const content = document.createElement('div');
-    content.className = 'audit-cell-note';
-    renderFragment(content, text, context);
+    content.className = className;
     cell.append(content);
     cell.addEventListener('mouseover', () => enter(cell, content));
+    return content;
 }
 
-module.exports = { renderNoteCell };
+function renderNoteCell(cell, text, context) {
+    if (typeof text !== 'string' || !text.trim()) return renderFragment(cell, text, context);
+    renderFragment(previewContent(cell,'audit-cell-note'), text, context);
+}
+
+function renderValueCell(cell, node) {
+    // A captured value is always literal data, even if it contains markup.
+    const content = node.rawJSON === undefined ? cell : previewContent(cell,'audit-cell-json');
+    content.textContent = fieldValue(node);
+}
+
+module.exports = { renderNoteCell, renderValueCell };
