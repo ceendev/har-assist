@@ -1,9 +1,9 @@
 {
   "name": "harcat",
   "private": true,
-  "displayName": "Harcat",
+  "displayName": "Harcat - HAR Viewer(HTTP Archive Viewer)",
   "description": "Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports.",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "publisher": "suminwell",
   "homepage": "https://github.com/ceendev/harcat",
   "license": "GPL-3",

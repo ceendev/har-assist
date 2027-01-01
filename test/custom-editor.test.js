@@ -8,7 +8,7 @@ const customEditors = manifest.contributes && manifest.contributes.customEditors
 const readme = fs.readFileSync(path.resolve(__dirname, '..', 'README.md'), 'utf8');
 
 assert.strictEqual(`${manifest.publisher}.${manifest.name}`, 'suminwell.harcat');
-assert.strictEqual(manifest.displayName, 'Harcat');
+assert.strictEqual(manifest.displayName, 'Harcat - HAR Viewer(HTTP Archive Viewer)');
 assert.deepStrictEqual(manifest.contributes.commands, [
 	{ title: 'Open HAR File', command: 'harcat.open', category: 'Harcat' }
 ]);

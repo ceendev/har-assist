@@ -1,6 +1,6 @@
 {
   "name": "@suminwell/harcat",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Harcat CLI for reading HTTP Archive files, listing requests and inspecting HAR Audit 1.0 and 2.0 results.",
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/ceendev/harcat",

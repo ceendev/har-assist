@@ -2,6 +2,11 @@
 
 All notable changes to Harcat are documented here.
 
+## 0.2.3
+
+- Rename the VS Code Marketplace listing to **Harcat - HAR Viewer(HTTP Archive Viewer)**.
+  The extension ID remains `suminwell.harcat` and the editor is still called **Harcat**.
+
 ## 0.2.2
 
 - Update links in the VS Code extension, npm CLI and documentation to

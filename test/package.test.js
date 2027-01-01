@@ -72,12 +72,12 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	}
 	const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
 	assert.equal(manifest.publisher + '.' + manifest.name, 'suminwell.harcat');
-	assert.equal(manifest.displayName, 'Harcat');
+	assert.equal(manifest.displayName, require('../package.json').displayName);
 	assert.equal(manifest.contributes.customEditors[0].viewType, 'harcat.editor');
 	assert.equal(manifest.contributes.commands[0].command, 'harcat.open');
 	const metadata = fs.readFileSync(path.join(temp, 'extension.vsixmanifest'), 'utf8');
 	assert.match(metadata, /<Identity\b(?=[^>]*\bId="harcat")(?=[^>]*\bPublisher="suminwell")/);
-	assert.match(metadata, /<DisplayName>Harcat<\/DisplayName>/);
+	assert.ok(metadata.includes(`<DisplayName>${manifest.displayName}</DisplayName>`), 'Marketplace title must match the extension manifest');
 	assert.equal(manifest.version, require('../package.json').version);
 	assert.equal(manifest.main, './dist/extension.js');
 	assert.ok(fs.existsSync(path.join(extensionRoot, manifest.icon)), 'Missing Marketplace icon');
