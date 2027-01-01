@@ -1,23 +1,25 @@
 # Publishing Harcat
 
-Harcat has two independent distributions. The VS Code extension uses the
+Harcat ships the VS Code extension and CLI under one version. The extension uses the
 Marketplace ID [`suminwell.harcat`](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat).
 The npm package [`@suminwell/harcat`](https://www.npmjs.com/package/@suminwell/harcat)
 provides the `harcat` executable. See the [installation and migration instructions](README.md#install-in-vs-code).
 
-## VS Code releases
+## Release a new version
 
-1. Update the version in `package.json` and `package-lock.json`. Update the
-   version and source link in [README.md](README.md) and document the release
-   in [CHANGELOG.md](CHANGELOG.md).
+1. Run `npm version patch --no-git-tag-version` or specify the new version in
+   place of `patch`. npm updates the root manifest and lockfile. The version
+   hook updates `src/cli/manifest.json` and the version and source link in
+   [README.md](README.md). Document the release in [CHANGELOG.md](CHANGELOG.md).
 2. Run the checks below with Node.js 22 or later and install `harcat.vsix`
    in an isolated VS Code profile. Check a standard HAR and both audit formats.
-3. Push to `ceen`. [Build and Publish](.github/workflows/actions.yml) compares
+3. Commit the changes and push to `ceen`. [Build and Publish](.github/workflows/actions.yml) compares
    the version with the branch tip before the push. A new version produces
    a tag, a GitHub Release, and the tested `harcat.vsix`.
-4. The Marketplace job downloads the release asset, verifies its SHA-256,
-   and runs `vsce publish --packagePath harcat.vsix --oidc`. Check the public
-   listing and install the published version after validation finishes.
+4. After the GitHub Release succeeds, two jobs publish independently.
+   Marketplace receives the verified `harcat.vsix` release asset. npm receives
+   the exact archive installed by the CLI tests. Each job verifies the SHA-256
+   before publishing. Confirm the public versions and install both after validation.
 
 ```sh
 npm ci
@@ -30,7 +32,8 @@ npm run check:package
 
 Pull requests and branch pushes without a version change run checks only.
 Tag pushes and version changes on `main` can create GitHub releases. Only
-`ceen` can publish to Marketplace. A Marketplace version is immutable.
+`ceen` can publish to Marketplace or npm. Both registries require a new
+version for every release.
 
 If a Marketplace upload fails after GitHub release creation, first check
 the publisher dashboard for an upload still being validated. For a failed
@@ -39,7 +42,7 @@ from `ceen` also checks that the tag points to the current commit and
 the rebuilt VSIX has identical contents. The existing asset stays intact.
 
 ```sh
-gh workflow run actions.yml --ref ceen -f publish=true \
+gh workflow run actions.yml --repo ceendev/harcat --ref ceen -f publish=true \
   -f release_tag="v$(node -p "require('./package.json').version")"
 ```
 
@@ -47,7 +50,7 @@ gh workflow run actions.yml --ref ceen -f publish=true \
 
 [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#secure-automated-publishing-to-visual-studio-marketplace)
 uses a short-lived GitHub OIDC token. The `suminwell` publisher policy
-**Harcat release** authorizes these settings.
+**Harcat Marketplace** authorizes these settings.
 
 | Setting | Value |
 | --- | --- |
@@ -57,33 +60,47 @@ uses a short-lived GitHub OIDC token. The `suminwell` publisher policy
 | GitHub environment | `harcat-marketplace` |
 | Deployment branch | `ceen` only |
 
-Only the Marketplace job has `id-token: write`. The workflow uses the
-pinned `@vscode/vsce` from the lockfile. It requires no stored Marketplace
-PAT or Azure login. Do not point this job at the old publisher's environment.
+The Marketplace job runs `vsce publish --packagePath harcat.vsix --oidc`
+with the pinned `@vscode/vsce` from the lockfile. It requires no stored
+Marketplace PAT or Azure login. Only the Marketplace and npm jobs can request
+OIDC tokens. Each uses its own environment restricted to the `ceen` branch.
 
-After a repository rename, verify the permanent owner and repository IDs in
-the publisher dashboard. Update both manifests, repository links and this
-table. Check the generated Marketplace README, npm README and image URLs
-before the next release. The extension ID and npm package name stay the same.
+After a repository rename, update the repository name in both trusted
+publisher configurations even when the numeric IDs stay the same.
+Update both manifests, repository links and this table. Check the generated
+Marketplace README, npm README and image URLs before the next release.
 
 ## npm CLI
 
-The CLI version and executable are defined in `src/cli/manifest.json`. The
-root extension manifest is private to npm. Publish only the archive built
-from `dist/cli`. The VS Code release workflow does not publish to npm.
+The [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) for
+`@suminwell/harcat` authorizes `ceendev/harcat`, `actions.yml` and the
+`harcat-npm` environment. On a version change pushed to `ceen`, GitHub
+publishes the tested CLI archive with provenance using a short-lived OIDC
+credential. The root extension manifest stays private to npm.
+
+To check the trust relationship without creating a release or publishing
+anything, run the following from `ceen`. The check exchanges an OIDC token
+with npm and discards the credential.
+
+```sh
+gh workflow run actions.yml --repo ceendev/harcat --ref ceen \
+  -f verify_npm=true -f publish=false \
+  -f release_tag="v$(node -p "require('./package.json').version")"
+```
+
+To inspect the same archive that the CLI tests installed, run these local
+checks before pushing.
 
 ```sh
 npm ci
-npm run check:cli
-npm pack ./dist/cli --pack-destination ./dist
-version=$(node -p "require('./src/cli/manifest.json').version")
-archive="./dist/suminwell-harcat-$version.tgz"
+archive="$(mktemp -d)/harcat.tgz"
+HARCAT_CLI_ARCHIVE="$archive" npm run check:cli
 npm publish "$archive" --access public --dry-run
 ```
 
-Inspect the archive and install it into a clean prefix. For a public release,
-use `npm publish "$archive" --access public` with that exact archive. After
-processing, compare the registry integrity to the local tarball and try
+If publishing fails, check the registry before retrying the failed job on
+the original run. After processing, compare the registry integrity to the
+`harcat-cli` workflow artifact and try
 `npx @suminwell/harcat summary docs/examples/har-audit-2.0.example.har`.
 
 ## Package contents and checks

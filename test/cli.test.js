@@ -1,6 +1,6 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { copyFileSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -17,13 +17,17 @@ before(() => {
         '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...args], {cwd:scratch,encoding:'utf8'});
     const [pack] = JSON.parse(npm(['pack',join(root,'dist/cli'),'--json']));
     assert.equal(pack.id, '@suminwell/harcat@' + manifest.version);
+    assert.equal(manifest.version, require('../package.json').version, 'CLI and extension versions must match');
     assert.deepEqual(manifest.bin, {harcat:'bin/harcat.js'});
     assert.ok(pack.files.some(f => f.path === 'bin/harcat.js' && (f.mode & 0o111)));
     for (const file of pack.files) {
         assert.match(file.path,/^(bin\/harcat\.js|src\/.+\.(?:js|json)|licenses\/.+|scripts\/build-cli\.mjs|package\.json|README\.md|LICENSE\.md)$/);
     }
-    npm(['install','--prefix',scratch,join(scratch,pack.filename)]);
+    const archive = join(scratch,pack.filename);
+    npm(['install','--prefix',scratch,archive]);
     assert.equal(npm(['exec','--','harcat','--version']).trim(),manifest.version);
+    // CI publishes these exact bytes only after the whole suite passes.
+    if (process.env.HARCAT_CLI_ARCHIVE) copyFileSync(archive,process.env.HARCAT_CLI_ARCHIVE);
 });
 after(() => rmSync(scratch,{recursive:true,force:true}));
 

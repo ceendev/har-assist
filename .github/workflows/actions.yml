@@ -13,8 +13,12 @@ on:
         required: true
         default: false
         type: boolean
+      verify_npm:
+        description: Check npm trusted publishing from ceen without releasing to any registry
+        default: false
+        type: boolean
       release_tag:
-        description: Release tag to validate (for example, v0.2.1)
+        description: Release tag to validate (for example, v0.2.2)
         required: true
         type: string
 
@@ -27,6 +31,7 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       release: ${{ steps.version.outputs.release }}
+      cli_digest: ${{ steps.cli.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +67,13 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run check
-      - run: npm run check:cli
+      - name: Test and retain the installable CLI
+        id: cli
+        env:
+          HARCAT_CLI_ARCHIVE: ${{ runner.temp }}/harcat.tgz
+        run: |
+          npm run check:cli
+          echo "digest=$(sha256sum "$HARCAT_CLI_ARCHIVE" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - run: npm run package
       - run: npm run check:package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -70,13 +81,18 @@ jobs:
           name: harcat-vsix
           path: harcat.vsix
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harcat-cli
+          path: ${{ runner.temp }}/harcat.tgz
+          if-no-files-found: error
 
   github-release:
     needs: build
     # Permanent IDs keep the release boundary intact across repository renames.
     if: >-
       github.repository_owner_id == '325867239' && github.repository_id == '1359690326' &&
-      github.event_name != 'pull_request' && needs.build.outputs.release == 'true'
+      github.event_name != 'pull_request' && !inputs.verify_npm && needs.build.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -142,3 +158,61 @@ jobs:
           printf '%s  harcat.vsix\n' "$DIGEST" | sha256sum --check
       - name: Publish Harcat with Marketplace Trusted Publishing
         run: npx --no-install vsce publish --packagePath harcat.vsix --oidc
+
+  npm:
+    needs: [build, github-release]
+    # A manual trust check skips github-release and cannot run the publish step.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.repository_owner_id == '325867239' && github.repository_id == '1359690326' &&
+      github.ref == 'refs/heads/ceen' &&
+      ((github.event_name == 'push' && needs.github-release.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && inputs.verify_npm))
+    runs-on: ubuntu-latest
+    environment: harcat-npm
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: harcat-npm-${{ needs.build.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: harcat-cli
+      - name: Verify the tested npm archive
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          DIGEST: ${{ needs.build.outputs.cli_digest }}
+        run: |
+          printf '%s  harcat.tgz\n' "$DIGEST" | sha256sum -c -
+          tar -xOf harcat.tgz package/package.json | node -e '
+            const pkg = JSON.parse(require("node:fs").readFileSync(0));
+            if (pkg.name !== "@suminwell/harcat" || "v" + pkg.version !== process.env.TAG)
+              throw new Error("Unexpected CLI package or version");
+          '
+      - name: Check npm OIDC exchange without publishing
+        if: inputs.verify_npm
+        run: |
+          node --input-type=module <<'NODE'
+          const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          url.searchParams.set('audience', 'npm:registry.npmjs.org');
+          const identity = await fetch(url, {
+            headers: { Authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
+          });
+          if (!identity.ok) throw new Error('GitHub OIDC failed: ' + identity.status);
+          const { value } = await identity.json();
+          const exchange = await fetch('https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/@suminwell%2fharcat', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + value }
+          });
+          if (!exchange.ok || !(await exchange.json()).token)
+            throw new Error('npm OIDC exchange failed: ' + exchange.status);
+          console.log('npm trusted publishing verified for @suminwell/harcat');
+          NODE
+      - name: Publish the tested CLI with npm Trusted Publishing
+        if: github.event_name == 'push'
+        run: npm publish ./harcat.tgz --registry=https://registry.npmjs.org/ --access public --provenance --ignore-scripts

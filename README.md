@@ -248,9 +248,10 @@ Development Host for clipboard operations and separate editor tabs.
 The package command creates `harcat.vsix`. Install it with VS Code's
 **Extensions: Install from VSIX...** command.
 
-GitHub Actions builds pushes and pull requests targeting `ceen` or `main`.
-Pushing a new extension version creates a GitHub Release after the checks pass.
-See [Publishing](PUBLISHING.md) for the separate Marketplace and npm steps.
+GitHub Actions checks pushes and pull requests targeting `ceen` or `main`.
+Pushing a new version to `ceen` creates a GitHub Release, then publishes the
+extension to Marketplace and the CLI to npm. See [Publishing](PUBLISHING.md)
+for versioning, verification and retries.
 
 ## License and attribution
 
