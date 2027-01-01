@@ -1,6 +1,6 @@
 # Harcat CLI
 
-在终端读取 HTTP Archive（HAR）文件，查看请求和已有审计结果。支持标准 HAR、Reqable、[HAR Audit 1.0](https://github.com/ceendev/har-assist/blob/ceen/AUDITHAR.md) 和 [HAR Audit 2.0](https://github.com/ceendev/har-assist/blob/ceen/AUDITHAR2.0.md)。
+在终端读取 HTTP Archive（HAR）文件，查看请求和已有审计结果。支持标准 HAR、Reqable、[HAR Audit 1.0](https://github.com/ceendev/harcat/blob/ceen/AUDITHAR.md) 和 [HAR Audit 2.0](https://github.com/ceendev/harcat/blob/ceen/AUDITHAR2.0.md)。
 
 需要 Node.js 22 或更高版本。工具在本地只读解析文件，不上传抓包数据，不执行 HAR 中的脚本。
 
@@ -36,7 +36,7 @@ JSON 输出包含 `result` 和 `warnings`。汇总中的 `requestCounts` 统计�
 
 ## 试用
 
-下载[合成订单样例](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-2.0.example.har)后运行以下命令。
+下载[合成订单样例](https://raw.githubusercontent.com/ceendev/harcat/ceen/docs/examples/har-audit-2.0.example.har)后运行以下命令。
 
 ```sh
 harcat summary har-audit-2.0.example.har
@@ -46,4 +46,4 @@ harcat summary har-audit-2.0.example.har
 
 ## License
 
-Harcat CLI is distributed under GPL-3.0-only. It shares the reader maintained by [ceendev](https://github.com/ceendev/har-assist), an independent project based on [HAR Analyzer by Matt Foulks](https://github.com/mfoulks3200/har-analyzer). Source files and bundled dependency licenses are included.
+Harcat CLI is distributed under GPL-3.0-only. It shares the reader maintained by [ceendev](https://github.com/ceendev/harcat), an independent project based on [HAR Analyzer by Matt Foulks](https://github.com/mfoulks3200/har-analyzer). Source files and bundled dependency licenses are included.

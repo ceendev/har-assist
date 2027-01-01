@@ -18,10 +18,13 @@ assert.strictEqual(
 	manifest.description,
 	'Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports. Formerly Har Assist.'
 );
-assert.match(manifest.repository.url, /^https:\/\/github\.com\/ceendev\/(har-assist|harcat)$/);
+assert.strictEqual(manifest.repository.url, 'https://github.com/ceendev/harcat');
 assert.strictEqual(manifest.homepage, manifest.repository.url);
 assert.strictEqual(manifest.bugs.url, manifest.repository.url + '/issues');
-assert.strictEqual(require('../src/cli/manifest.json').homepage, manifest.repository.url);
+const cliManifest = require('../src/cli/manifest.json');
+assert.strictEqual(cliManifest.homepage, manifest.repository.url);
+assert.strictEqual(cliManifest.repository.url, 'git+' + manifest.repository.url + '.git');
+assert.strictEqual(cliManifest.bugs.url, manifest.bugs.url);
 assert.strictEqual(manifest.icon, 'assets/icon.png');
 const icon = fs.readFileSync(path.resolve(__dirname, '..', manifest.icon));
 assert.ok(readme.includes(`src="${manifest.icon}"`), 'README must reference the Marketplace icon');

@@ -2,7 +2,7 @@
 
 本规范说明如何在 HAR 1.2 文件中保存审计输入、脚本、请求审计和文件报告。生产者可以在标准 HAR 或 Reqable 导出的抓包上添加扩展。审计数据由生成工具写入，Harcat 负责展示和复核。
 
-[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-1.0.har) · [实现记录](https://github.com/ceendev/har-assist/issues/1) · [在 Harcat 中复核](README.md#在-harcat-中复核)
+[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/harcat/ceen/docs/examples/har-audit-1.0.har) · [实现记录](https://github.com/ceendev/harcat/issues/1) · [在 Harcat 中复核](README.md#在-harcat-中复核)
 
 样例使用合成数据。下文的字段路径从 `log` 或单条 `request` 开始，报告中的 `pointer` 统一以 `request` 为根。
 

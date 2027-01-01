@@ -5,14 +5,14 @@
   "description": "Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports. Formerly Har Assist.",
   "version": "0.2.1",
   "publisher": "suminwell",
-  "homepage": "https://github.com/ceendev/har-assist",
+  "homepage": "https://github.com/ceendev/harcat",
   "license": "GPL-3",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ceendev/har-assist"
+    "url": "https://github.com/ceendev/harcat"
   },
   "bugs": {
-    "url": "https://github.com/ceendev/har-assist/issues"
+    "url": "https://github.com/ceendev/harcat/issues"
   },
   "icon": "assets/icon.png",
   "engines": {

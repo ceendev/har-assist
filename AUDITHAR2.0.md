@@ -4,7 +4,7 @@
 
 HAR Audit 2.0 借用 [HAR 1.2](https://github.com/ahmadnassri/har-spec/blob/master/versions/1.2.md) 的原生 `comment` 字符串保存审计数据。每个结论跟随对应的抓包对象，重排或删除记录、同名请求头、同名查询参数后仍能对应原来的数据。生成工具保留完整报文、原始备注和 Reqable 元数据，另存审计文件。Harcat 只读打开文件。
 
-[识别条件](#如何开启审计模式) · [写入位置](#存放位置) · [对象定义](#字段定义) · [统计](#解析与统计) · [样例结果](#样例的预期结果) · [旧版 1.0 规范](AUDITHAR.md) · [实现进度](https://github.com/ceendev/har-assist/issues/2)
+[识别条件](#如何开启审计模式) · [写入位置](#存放位置) · [对象定义](#字段定义) · [统计](#解析与统计) · [样例结果](#样例的预期结果) · [旧版 1.0 规范](AUDITHAR.md) · [实现进度](https://github.com/ceendev/harcat/issues/2)
 
 ## 如何开启审计模式
 

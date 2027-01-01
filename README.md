@@ -2,7 +2,7 @@
 
 **Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports.**
 
-> Harcat continues the **Har Assist** project in the [same repository](https://github.com/ceendev/har-assist).
+> Harcat continues the **Har Assist** project in the [same repository](https://github.com/ceendev/harcat).
 > [ceendev](https://github.com/ceendev) maintains it and **suminwell** publishes it. It is based
 > on the GPL-licensed [HAR Analyzer by Matt Foulks](https://github.com/mfoulks3200/har-analyzer)
 > and is **not affiliated with, endorsed by, or published by Matt Foulks**.
@@ -21,9 +21,9 @@ Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual
 Install [Harcat](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat)
 from the Marketplace or run `code --install-extension suminwell.harcat`.
 
-**Moving from Har Assist?** VS Code treats `yeceen.har-assist` and
-`suminwell.harcat` as separate extensions. Install Harcat, then disable the
-old extension. If a saved file association still opens Har Assist, choose
+**Moving from Har Assist?** The previous `yeceen.har-assist` listing has been
+removed. Existing installations won't switch automatically. Install Harcat,
+then disable the old extension. If a saved file association still opens Har Assist, choose
 **Reopen Editor With… → Configure default editor for '*.har' → Harcat**.
 For custom keybindings, change `har-assist.open` to `harcat.open`.
 
@@ -151,7 +151,7 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Harcat 只读展示
 
 ## 在 Harcat 中复核
 
-从 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat) 安装 Harcat，也可从 [GitHub Releases](https://github.com/ceendev/har-assist/releases) 下载 VSIX。原 Har Assist 用户需要单独安装 Harcat。若打开文件时仍使用旧扩展，可在「重新打开编辑器的方式」中为 `*.har` 选择 Harcat 作为默认编辑器。以下示例使用 2.0 格式的合成订单。
+从 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat) 安装 Harcat，也可从 [GitHub Releases](https://github.com/ceendev/harcat/releases) 下载 VSIX。原 Har Assist 用户需要单独安装 Harcat。若打开文件时仍使用旧扩展，可在「重新打开编辑器的方式」中为 `*.har` 选择 Harcat 作为默认编辑器。以下示例使用 2.0 格式的合成订单。
 
 1. 打开[订单样例](docs/examples/har-audit-2.0.example.har)。点击「上下文」，左侧的 `har-audit-2.0.example.har - [上下文]` 会展开 `app` 和 `order`。点击「审计」，右侧的 `har-audit-2.0.example.har - [审计]` 可切换「报告」和「脚本」。每个脚本以名称作为子选项卡，选中后可查看说明和只读源码。
 2. 点第一行「报告」列的「6 项」查看本次请求的统计和待办。第二行重试有 14 项待办。第三行未提供审计，仍可查看本地发现的 3 项缺失。普通 HAR 隐藏报告列。
@@ -257,7 +257,7 @@ See [Publishing](PUBLISHING.md) for the separate Marketplace and npm steps.
 ## License and attribution
 
 Harcat is released under GPL-3.0 and retains the original project's license
-and copyright notices. See the [source for 0.2.1](https://github.com/ceendev/har-assist/tree/v0.2.1)
+and copyright notices. See the [source for 0.2.1](https://github.com/ceendev/harcat/tree/v0.2.1)
 and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The Harcat icon was created specifically for this project without using the

@@ -52,7 +52,7 @@ uses a short-lived GitHub OIDC token. The `suminwell` publisher policy
 | Setting | Value |
 | --- | --- |
 | Repository owner | `ceendev` (ID `325867239`) |
-| Repository | `har-assist` (ID `1359690326`) |
+| Repository | [`harcat`](https://github.com/ceendev/harcat) (ID `1359690326`) |
 | Workflow | `actions.yml` |
 | GitHub environment | `harcat-marketplace` |
 | Deployment branch | `ceen` only |

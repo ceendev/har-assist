@@ -4,9 +4,9 @@ All notable changes to Harcat (formerly Har Assist) are documented here.
 
 ## 0.2.1
 
-- Install **Harcat** as `suminwell.harcat`. The previous `yeceen.har-assist`
-  listing remains separate. To migrate, install Harcat and select it as the
-  default editor for `*.har`.
+- Install **Harcat** as `suminwell.harcat`. The old `yeceen.har-assist` listing
+  has been removed. To migrate, install Harcat and select it as the default
+  editor for `*.har`.
 - Use the new `harcat.open` command and `harcat.editor` file association.
 - Install the companion CLI with `npm install -g @suminwell/harcat`. Run
   `harcat summary`, `harcat list` or `harcat issues` on a capture or stdin.
