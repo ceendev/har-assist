@@ -2,13 +2,16 @@
 const { display, displayValue, own, statusText, label, fieldLocation } = require('./audit-data');
 const { element } = require('../dom');
 const { icon, button, appendRich, warnings, verdict, stats } = require('./audit-ui');
+const { setupReportWindow } = require('./report-window');
 
+let activeReport;
 function closeReport() {
-    const dialog = document.querySelector('.audit-dialog');
-    if (!dialog) return;
+    if (!activeReport) return;
+    const { dialog, events } = activeReport;
+    activeReport = null;
+    events.abort();
     if (dialog.open && dialog.close) dialog.close();
     dialog.remove();
-    document.removeEventListener('keydown', dialogKeys);
 }
 function dialogKeys(e) {
     if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeReport(); }
@@ -23,7 +26,7 @@ function property(parent, title, value, scope) {
     parent.append(row);
 }
 
-function reportHeading(dialog, file, result) {
+function reportHeading(dialog, content, file, result) {
     const {entry, index, platform, platformVersion} = result;
     const {method, url, _audit:audit} = entry.request;
     const heading = element('header', 'audit-dialog-header');
@@ -58,10 +61,10 @@ function reportHeading(dialog, file, result) {
     if (audit?.description) property(properties, '描述', audit.description, scope);
     if (audit?.information && !requestIssue) property(properties, '补充信息', audit.information, scope);
     info.append(summary, properties);
-    dialog.append(info);
+    content.append(info);
     if (result.warnings.length) {
-        warnings(dialog, result.warnings);
-        dialog.lastElementChild.open = false;
+        warnings(content, result.warnings);
+        content.lastElementChild.open = false;
     }
     const count = Object.values(result.counts).reduce((total, n) => total + n, result.missing.length);
     if (!count) {
@@ -72,7 +75,7 @@ function reportHeading(dialog, file, result) {
     const caption = element('h3', '', '字段统计');
     caption.append(element('span', 'audit-muted', count + ' 项'));
     summaryRow.append(caption, stats(result.counts, '字段统计', result.missing.length));
-    dialog.append(summaryRow);
+    content.append(summaryRow);
 }
 
 function issueDetails(parent, file, issue, data) {
@@ -200,6 +203,9 @@ function todoList(file, result) {
     const rows = issues.map((issue, index) => todoRow(file, result, issue, index, columns));
     for (const {body} of rows) table.append(body);
     const scroll = element('div', 'todo-scroll');
+    scroll.tabIndex = 0;
+    scroll.setAttribute('role', 'region');
+    scroll.setAttribute('aria-label', '待办列表');
     scroll.append(table);
     section.append(scroll);
     if (rows.length === 1) return section;
@@ -231,13 +237,9 @@ function todoList(file, result) {
         empty.hidden = shown !== 0;
         scroll.hidden = !shown;
         scroll.scrollTop = 0;
-        // Short editor groups scroll the dialog itself. Keep the sticky search
-        // bar in place and reveal the first match instead of retaining row N.
-        const dialog = section.closest('dialog');
-        if (dialog?.scrollTop) {
-            const start = section.offsetTop - dialog.querySelector('.audit-dialog-header').offsetHeight;
-            dialog.scrollTop = Math.min(dialog.scrollTop, start);
-        }
+        // In short windows the whole body scrolls under the fixed title.
+        const content = section.closest('.report-content');
+        if (content?.scrollTop) content.scrollTop = Math.min(content.scrollTop, section.offsetTop);
     }
     empty.append(icon('search'), '没有匹配的待办');
     filter.addEventListener('change', apply);
@@ -249,8 +251,16 @@ function todoList(file, result) {
 function openReport(file, result) {
     closeReport();
     const dialog = element('dialog', 'audit-dialog');
-    reportHeading(dialog, file, result);
-    dialog.append(todoList(file, result));
+    const events = new AbortController();
+    activeReport = { dialog, events };
+    const content = element('div', 'report-content');
+    content.tabIndex = 0;
+    content.setAttribute('role', 'region');
+    content.setAttribute('aria-label', '报告内容');
+    reportHeading(dialog, content, file, result);
+    content.append(todoList(file, result));
+    dialog.append(content);
+    setupReportWindow(dialog, events.signal);
     dialog.addEventListener('cancel', closeReport);
     dialog.addEventListener('click', e => {
         if (e.target !== dialog) return;
@@ -258,7 +268,7 @@ function openReport(file, result) {
         if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) closeReport();
     });
     document.body.append(dialog);
-    document.addEventListener('keydown', dialogKeys);
+    document.addEventListener('keydown', dialogKeys, {signal:events.signal});
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute('open', '');
     dialog.querySelector('.audit-close').focus();

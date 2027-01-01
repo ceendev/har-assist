@@ -2,6 +2,14 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.41
+
+- Drag a request report by its title bar, resize it from any edge or corner,
+  or double-click the title bar to maximize and restore it in the HAR tab.
+- Scroll through long lists, request details and field values while the
+  window controls stay visible. Narrow reports stack comparisons and keep
+  searches and expanded details when the window size changes.
+
 ## 0.1.40
 
 - Open context and audit tabs with the source HAR tab's name. Filter the

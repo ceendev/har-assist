@@ -1,13 +1,12 @@
-/* The request dialog keeps the search controls above a single scrolling list.
-   Anchor the top so expanding or filtering a row never moves the search box. */
+/* Keep the title and drag handles outside the scrolling report. */
 .audit-dialog {
-    --inset: 20px;
-    --gap: min(9vh, 84px);
+    container-type: inline-size;
+    --gap: min(6vh, 56px);
     --focus: var(--vscode-focusBorder, #007acc);
     --hover: var(--vscode-list-hoverBackground, #80808014);
     --accent-bg: #2388e319;
     --mono: var(--vscode-editor-font-family, monospace);
-    width: min(900px, 100vw - 32px);
+    width: min(1080px, 100vw - 32px);
     max-width: none;
     max-height: calc(100vh - 2 * var(--gap));
     margin: var(--gap) auto auto;
@@ -15,14 +14,47 @@
     border: 1px solid var(--vscode-widget-border, var(--audit-border));
     border-radius: 9px;
     box-shadow: 0 12px 40px var(--vscode-widget-shadow, #0004);
-    overflow: auto;
+    overflow: hidden;
     overscroll-behavior: contain;
     font-variant-numeric: tabular-nums;
 }
 .audit-dialog[open] { display: flex; flex-direction: column; }
+.audit-dialog-header, .report-content { --inset: calc(20px - var(--grip, 0px)); }
+.report-content {
+    --grip: 5px;
+    position: relative; margin-inline: var(--grip);
+    display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto;
+    overscroll-behavior: contain;
+}
+.audit-dialog ::-webkit-scrollbar { width: 10px; height: 10px; }
+.audit-dialog ::-webkit-scrollbar-thumb {
+    background: var(--vscode-scrollbarSlider-background, #9998); background-clip: padding-box;
+    border: 2px solid transparent; border-radius: 6px;
+}
+.audit-dialog ::-webkit-scrollbar-thumb:hover { background-color: var(--vscode-scrollbarSlider-hoverBackground, #777a); }
+.audit-dialog ::-webkit-scrollbar-corner { background: transparent; }
+.audit-dialog.positioned { inset: auto; max-height: none; margin: 0; }
+.audit-dialog.maximized {
+    inset: 0; width: 100%; height: 100%; max-height: none; margin: 0;
+    border-radius: 0; border-color: transparent;
+}
+.audit-dialog.maximized .report-resize { display: none; }
+.report-resize { position: absolute; z-index: 4; touch-action: none; user-select: none; width: 14px; height: 14px; }
+.report-resize[data-edge^=n] { top: 0; }
+.report-resize[data-edge^=s] { bottom: 0; }
+.report-resize[data-edge$=e] { right: 0; }
+.report-resize[data-edge$=w] { left: 0; }
+.report-resize:is([data-edge=n],[data-edge=s]) { inset-inline: 14px; width: auto; height: 5px; }
+.report-resize:is([data-edge=e],[data-edge=w]) { inset-block: 14px; height: auto; width: 5px; }
+.report-resize[data-edge=se]::before {
+    content: ''; position: absolute; inset: 1px 3px 3px 1px;
+    background: linear-gradient(135deg, transparent 45%, currentColor 45% 55%, transparent 55% 68%, currentColor 68% 78%, transparent 78%);
+    color: var(--audit-muted); opacity: .7;
+}
+.report-resize[data-edge=se]:hover::before { color: var(--focus); opacity: 1; }
 .audit-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .audit-dialog [hidden] { display: none !important; }
-.audit-dialog :is(button, summary, select):focus-visible, .todo-search:focus-within {
+.audit-dialog :is(button, summary, select, [tabindex]):focus-visible, .todo-search:focus-within {
     outline: 1px solid var(--focus); outline-offset: -1px;
 }
 .audit-dialog :is(button, summary, select) { cursor: pointer; }
@@ -37,7 +69,8 @@
 .audit-dialog-header, .audit-meta, .report-info summary, .report-more, .report-field-summary, .todo-toolbar {
     display: flex; align-items: center; gap: 10px; flex: none;
 }
-.audit-dialog-header { padding: 16px var(--inset) 8px; }
+.audit-dialog-header { padding: 16px var(--inset) 8px; user-select: none; }
+.audit-dialog:not(.maximized) .audit-dialog-header { cursor: move; touch-action: none; }
 .audit-dialog-header > .codicon {
     display: grid; place-items: center; height: 30px; width: 30px; border-radius: 6px;
     background: var(--accent-bg); color: var(--audit-link); font-size: 18px;
@@ -52,8 +85,23 @@
 }
 .report-name { font-size: 14px; font-weight: 500; }
 .audit-meta { margin-left: auto; font-size: 12px; }
-.report-platform { max-width: min(25vw, 245px); padding: 1px 7px; border: 1px solid var(--audit-border); border-radius: 4px; }
-.audit-close { flex: none; width: 28px; height: 28px; }
+.audit-meta .audit-verdict { white-space: nowrap; }
+.report-platform { max-width: min(25cqw, 245px); padding: 1px 7px; border: 1px solid var(--audit-border); border-radius: 4px; }
+.audit-dialog-header button { position: relative; flex: none; width: 28px; height: 28px; }
+.audit-dialog-header .audit-maximize[aria-pressed=true] {
+    color: var(--vscode-inputOption-activeForeground, inherit);
+    background: var(--vscode-inputOption-activeBackground, var(--accent-bg));
+    box-shadow: inset 0 0 0 1px var(--vscode-inputOption-activeBorder, var(--focus));
+}
+.audit-dialog-header button:hover::after {
+    content: attr(aria-label); position: absolute; top: calc(100% + 4px); right: 0; z-index: 3;
+    padding: 3px 8px; font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none;
+    color: var(--vscode-editorHoverWidget-foreground, var(--vscode-editor-foreground));
+    border: 1px solid var(--vscode-editorHoverWidget-border, var(--audit-border)); border-radius: 4px;
+    background: var(--vscode-editorHoverWidget-background, var(--audit-bg));
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0002);
+}
+.audit-close { margin-left: -4px; }
 .audit-close .codicon { font-size: 17px; }
 
 .report-info { flex: none; margin: 0 var(--inset) 14px; font-size: 12px; }
@@ -78,7 +126,7 @@
 .audit-dialog .audit-stats .audit-verdict { margin-top: 3px; vertical-align: top; white-space: nowrap; }
 
 .report-todos {
-    display: flex; flex-direction: column; min-height: 0;
+    display: flex; flex-direction: column; min-height: 150px;
     padding: 0 var(--inset) var(--inset);
 }
 .todo-toolbar { padding: 17px 0 10px; gap: 8px; }
@@ -88,16 +136,16 @@
     color: var(--vscode-input-foreground, inherit); background: var(--vscode-input-background, var(--audit-head));
     border: 1px solid var(--vscode-input-border, var(--audit-border)); border-radius: 4px; box-sizing: border-box;
 }
-.todo-filter { flex: none; }
+.todo-filter { flex: none; max-width: 100%; }
 .todo-search { display: flex; align-items: center; gap: 7px; width: 205px; }
 .todo-search .codicon { color: var(--audit-muted); font-size: 14px; }
 .todo-search input { flex: 1; padding: 0; min-width: 0; outline: none; background: transparent; border: 0; color: inherit; font: inherit; }
 .todo-search input::placeholder { color: var(--vscode-input-placeholderForeground, var(--audit-muted)); }
 :is(.vscode-dark,.vscode-high-contrast) .todo-search input { color-scheme: dark; }
-.audit-dialog.request-only { width: min(640px, 100vw - 20px); }
+.audit-dialog.request-only:not(.maximized) { width: min(640px, 100vw - 20px); }
 .request-only .todo-toolbar { padding-top: 4px; }
 .todo-request {
-    overflow: auto; padding: 12px 14px; border: 1px solid var(--audit-border);
+    overflow: auto; min-height: 45px; padding: 12px 14px; border: 1px solid var(--audit-border);
     border-radius: 6px; background: var(--audit-head);
 }
 .todo-request header { display: flex; align-items: center; gap: 14px; }
@@ -107,7 +155,7 @@
     min-height: 80px; color: var(--audit-muted); border-top: 1px solid var(--audit-border);
 }
 .todo-scroll {
-    overflow: auto; min-height: min(74px, 18vh); scroll-padding-top: 34px;
+    overflow: auto; min-height: 0; scroll-padding-top: 34px;
     border: 1px solid var(--audit-border); border-radius: 6px;
 }
 .todo-table { width: 100%; font-size: 12px; border-spacing: 0; table-layout: fixed; }
@@ -155,10 +203,12 @@
 .report-properties dd, .report-properties .audit-note { margin: 0; }
 .report-properties > div dd { white-space: pre-wrap; }
 
-/* A split editor may be narrower than a six-column table. Keep each
-   comparison on the same row and move ownership into the details. */
+/* Follow the dialog width, including when resized inside a wide editor. */
 @media (max-width: 760px) {
-    .audit-dialog { --inset: 12px; width: calc(100vw - 20px); }
+    .audit-dialog { width: calc(100vw - 20px); }
+}
+@container (max-width: 760px) {
+    .audit-dialog-header, .report-content { --inset: calc(12px - var(--grip, 0px)); }
     .audit-dialog-header { gap: 7px; padding-top: 12px; }
     .report-field-summary h3 { padding: 0 10px; }
     .audit-dialog .audit-stats strong { font-size: 17px; }
@@ -182,7 +232,7 @@
     .todo-row small { display: block; flex: none; font: 12px var(--vscode-font-family,sans-serif); }
     .todo-detail td { padding: 12px; }
 }
-@media (max-width: 570px) {
+@container (max-width: 590px) {
     .audit-dialog .audit-stats .codicon, .report-platform { display: none; }
     .audit-dialog .audit-stats > div:first-child { border: 0; }
     .report-field-summary { flex-direction: column; align-items: stretch; gap: 4px; padding: 7px 0; }
@@ -190,8 +240,8 @@
     .todo-toolbar { padding-top: 12px; }
     .todo-search { width: 150px; }
 }
-@media (max-width: 430px) {
-    .audit-dialog { --inset: 9px; }
+@container (max-width: 430px) {
+    .audit-dialog-header, .report-content { --inset: calc(10px - var(--grip, 0px)); }
     .audit-dialog-header > .codicon, .audit-meta .codicon { display: none; }
     .audit-dialog-header h2 { font-size: 14px; }
     .report-name { font-size: 12px; }
@@ -202,10 +252,14 @@
     .todo-row small { font-size: 11px; }
     .report-properties > div { grid-template-columns: 52px minmax(0,1fr); gap: 6px; }
 }
-@media (max-width: 370px) {
+@container (max-width: 400px) {
+    .audit-dialog .audit-stats.has-missing { grid-template-columns: repeat(3,minmax(0,1fr)); row-gap: 7px; }
+    .audit-dialog .audit-stats.has-missing > div:nth-child(4) { border-left: 0; }
+}
+@container (max-width: 370px) {
     .todo-filter + .todo-search { flex-basis: 100%; }
 }
-@media (max-width: 330px) {
+@container (max-width: 330px) {
     .audit-dialog .audit-stats .audit-verdict { font-size: 11px; }
     .todo-row { grid-template-columns: minmax(0,1fr) 74px; }
     .todo-row td.todo-name { grid-area: 1 / 1; }
@@ -214,19 +268,25 @@
     .todo-table.no-expected .todo-value { grid-column: 1 / 2; }
     .todo-row .todo-expected { grid-area: 3 / 1 / 4 / 3; padding-left: 6px; }
 }
-@media (max-height: 630px) {
-    .audit-dialog { --gap: 12px; }
-    .audit-dialog-header { padding-block: 8px 4px; }
-    .report-info { margin-bottom: 6px; }
-    .report-field-summary { padding-block: 6px; }
-    .todo-toolbar { padding-block: 8px; }
+@container (max-width: 265px) {
+    .audit-dialog-header { gap: 4px; }
+    .audit-dialog-header .report-name, .audit-dialog-header .audit-verdict { display: none; }
+    .audit-dialog .audit-stats:not(.has-missing) { grid-template-columns: repeat(3,minmax(0,1fr)); row-gap: 7px; }
+    .audit-dialog .audit-stats > div:nth-child(4) { border-left: 0; }
 }
-@media (max-height: 420px) {
-    /* In a short editor, let the summary scroll away with the dialog. */
-    .audit-dialog[open] { display: block; scroll-padding-top: 120px; }
-    .audit-dialog-header, .todo-toolbar { position: sticky; z-index: 2; background: var(--audit-bg); }
-    .audit-dialog-header { top: 0; height: 42px; box-sizing: border-box; }
-    .todo-toolbar { top: 42px; min-height: 28px; }
-    .todo-scroll { overflow: visible; }
-    .todo-table th { top: 86px; }
+.audit-dialog.compact { --gap: 12px; }
+.compact .audit-dialog-header { padding-block: 8px 4px; }
+.compact .report-info { margin-bottom: 6px; }
+.compact .report-field-summary { padding-block: 6px; }
+.compact .todo-toolbar { padding-block: 8px; }
+
+/* When there is too little room for a separate list, let the summary scroll
+   away and keep the search controls at the top of the remaining space. */
+.short .report-content { display: block; scroll-padding-top: 80px; }
+.short .todo-toolbar { position: sticky; z-index: 2; top: 0; min-height: 28px; background: var(--audit-bg); }
+.short .todo-scroll { overflow: visible; }
+.short .todo-table th { top: 44px; }
+@media (max-height: 220px) {
+    .short .report-content { scroll-padding-top: 0; }
+    .short .todo-toolbar, .short .todo-table th { position: static; }
 }

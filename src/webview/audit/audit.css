@@ -141,10 +141,9 @@
     grid-template-columns: repeat(6,minmax(0,1fr));
 }
 @media (max-width: 400px) {
-    .audit-dialog .audit-stats.has-missing, .report-summary .audit-stats.has-missing {
+    .report-summary .audit-stats.has-missing {
         grid-template-columns: repeat(3,minmax(0,1fr)); row-gap: 7px;
     }
-    .audit-dialog .audit-stats.has-missing > div:nth-child(4),
     .report-summary .audit-stats.has-missing > div:nth-child(4) { border-left: none; }
 }
 .audit-warnings { margin: 10px 0; border-left: 3px solid var(--vscode-editorWarning-foreground, #bf7612); padding: 4px 10px; }

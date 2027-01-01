@@ -359,6 +359,146 @@ test('row reports are optional, sticky and open only the requested summary witho
     assert.equal(ui.query('.request-report, .request-report-header'),null);
 });
 
+test('request report maximizes and restores without losing the search or expanded comparison', async t => {
+    const ui = await showLog(t);
+    ui.click('.audit-report-button');
+    const input = ui.query('.todo-search input');
+    input.value = 'amount';
+    input.dispatchEvent(new ui.window.Event('input'));
+    ui.click('.audit-issue:not([hidden]) .todo-toggle');
+    const dialog = ui.query('.audit-dialog');
+    const maximize = '.audit-dialog button[aria-label="最大化报告"]';
+    const restore = '.audit-dialog button[aria-label="还原报告"]';
+    ui.click(maximize);
+    assert.equal(ui.query(restore).getAttribute('aria-pressed'), 'true');
+    assert.equal(ui.query('.todo-count').textContent, '1 / 6');
+    ui.click(restore);
+    assert.equal(ui.query(maximize).getAttribute('aria-pressed'), 'false');
+    assert.equal(ui.query('.todo-search input').value, 'amount');
+    assert.deepEqual(cells(dialog, '.todo-detail:not([hidden]) .todo-comparison dd'), ['90','100']);
+    ui.click('.audit-dialog-header h2', true);
+    assert.ok(ui.query(restore));
+    ui.click(restore, true);
+    assert.ok(ui.query(restore), 'button events must not double as title bar actions');
+    ui.click('.audit-close');
+    assert.equal(ui.query('.audit-dialog'), null);
+});
+
+function reportPointer(ui, target, type, x, y, options) {
+    target.dispatchEvent(new ui.window.MouseEvent(type, {
+        bubbles:true, cancelable:true, clientX:x, clientY:y, ...options
+    }));
+}
+
+test('request report moves by its title, stays in the editor and stops moving on release', async t => {
+    const ui = await showLog(t);
+    ui.click('.audit-report-button');
+    const dialog = ui.query('.audit-dialog');
+    const title = ui.query('.audit-dialog-header h2');
+    const win = ui.window;
+    // jsdom has no layout. Supply the original, centered dialog rectangle.
+    dialog.getBoundingClientRect = () => new win.DOMRect(112, 60, 800, 500);
+    const position = () => [dialog.style.left, dialog.style.top];
+    reportPointer(ui, title, 'pointerdown', 180, 86);
+    reportPointer(ui, win, 'pointermove', 225, 129);
+    assert.deepEqual(position(), ['157px', '103px']);
+    reportPointer(ui, win, 'pointermove', 1200, 900);
+    assert.deepEqual(position(), ['224px', '268px']);
+    reportPointer(ui, win, 'pointermove', 0, 0);
+    assert.deepEqual(position(), ['0px', '0px']);
+    reportPointer(ui, win, 'pointerup', 0, 0);
+    reportPointer(ui, win, 'pointermove', 230, 100);
+    assert.deepEqual(position(), ['0px', '0px']);
+    for (const control of ['.audit-close .codicon', '.audit-maximize', '.todo-search input']) {
+        reportPointer(ui, ui.query(control), 'pointerdown', 150, 22);
+        reportPointer(ui, win, 'pointermove', 210, 80);
+        reportPointer(ui, win, 'pointerup', 210, 80);
+        assert.deepEqual(position(), ['0px', '0px']);
+    }
+});
+
+test('request report resizes from both corners and edges, restores its size and fits a split editor', async t => {
+    const ui = await showLog(t);
+    ui.click('.audit-report-button');
+    const win = ui.window;
+    const dialog = ui.query('.audit-dialog');
+    const bounds = () => ['left','top','width','height'].map(key => parseFloat(dialog.style[key]));
+    dialog.getBoundingClientRect = () => new win.DOMRect(100, 80, 700, 480);
+    function resize(edge, dx, dy) {
+        const grip = dialog.querySelector('[data-edge="' + edge + '"]');
+        assert.ok(grip, edge + ' resize grip');
+        reportPointer(ui, grip, 'pointerdown', 100, 80);
+        reportPointer(ui, win, 'pointermove', 100 + dx, 80 + dy);
+        reportPointer(ui, win, 'pointerup', 100 + dx, 80 + dy);
+    }
+    resize('nw', -50, -60);
+    assert.deepEqual(bounds(), [50, 20, 750, 540]);
+    dialog.getBoundingClientRect = () => new win.DOMRect(...bounds());
+    resize('e', 120, 60);
+    assert.deepEqual(bounds(), [50, 20, 870, 540]);
+    resize('se', -300, -130);
+    assert.deepEqual(bounds(), [50, 20, 570, 410]);
+    ui.click('.audit-maximize');
+    ui.click('.audit-maximize');
+    assert.deepEqual(bounds(), [50, 20, 570, 410]);
+    win.innerWidth = 380;
+    win.innerHeight = 205;
+    win.dispatchEvent(new win.Event('resize'));
+    assert.deepEqual(bounds(), [0, 0, 380, 205]);
+    win.innerWidth = 1200;
+    win.innerHeight = 800;
+    win.dispatchEvent(new win.Event('resize'));
+    assert.deepEqual(bounds(), [50, 20, 570, 410]);
+    resize('sw', -500, 900);
+    assert.deepEqual(bounds(), [0, 20, 620, 780]);
+});
+
+test('request report keeps the window controls outside scrolling content and reveals a new search result', async t => {
+    const ui = await showLog(t);
+    ui.click('.request-items [index="1"] .audit-report-button');
+    const content = ui.query('.audit-dialog [role=region][aria-label="报告内容"]');
+    const list = ui.query('.todo-scroll');
+    assert.ok(content && content.contains(list));
+    assert.equal(content.contains(ui.query('.audit-close')), false);
+    assert.equal(content.contains(ui.query('.audit-maximize')), false);
+    assert.equal(content.tabIndex, 0);
+    assert.equal(list.tabIndex, 0);
+    // Short windows scroll the report, tall windows scroll the list itself.
+    Object.defineProperty(ui.query('.report-todos'), 'offsetTop', {value:145});
+    content.scrollTop = 540;
+    list.scrollTop = 300;
+    const input = ui.query('.todo-search input');
+    input.value = 'host';
+    input.dispatchEvent(new ui.window.Event('input'));
+    assert.equal(content.scrollTop, 145);
+    assert.equal(list.scrollTop, 0);
+    assert.ok(ui.query('.audit-issue:not([hidden])'));
+});
+
+test('request report keeps the last todo in view when switching between body and list scrolling', async t => {
+    const ui = await showLog(t);
+    ui.click('.request-items [index="1"] .audit-report-button');
+    const win = ui.window;
+    const dialog = ui.query('.audit-dialog');
+    const content = ui.query('.report-content');
+    const list = ui.query('.todo-scroll');
+    const grip = dialog.querySelector('[data-edge=s]');
+    dialog.getBoundingClientRect = () => new win.DOMRect(50, 30, 880, 650);
+    Object.defineProperties(list, {scrollHeight:{value:620}, clientHeight:{value:420}});
+    Object.defineProperties(content, {scrollHeight:{value:850}, clientHeight:{value:300}});
+    list.scrollTop = 200;
+    reportPointer(ui, grip, 'pointerdown', 300, 680);
+    reportPointer(ui, win, 'pointermove', 300, 370);
+    reportPointer(ui, win, 'pointerup', 300, 370);
+    assert.equal(content.scrollTop, 550);
+    list.scrollTop = 0;
+    ui.click('.audit-maximize');
+    assert.equal(list.scrollTop, 200);
+    content.scrollTop = 0;
+    ui.click('.audit-maximize');
+    assert.equal(content.scrollTop, 550);
+});
+
 test('local fields alone can open their report without displaying either file button', async t => {
     const row = entry();
     row.request.headers.push({name:'Cookie', value:'a=1', _audit:{children:[{name:'a',value:'1',status:'failed'}]}});
