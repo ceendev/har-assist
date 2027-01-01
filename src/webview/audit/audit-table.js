@@ -98,9 +98,9 @@ function renderTable(container, nodes, scope) {
             for (let i = children.length - 1; i >= 0; i--) stack.push({node: children[i], depth: depth + 1});
         } else name.classList.add('audit-leaf');
         name.append(element('span', '', display(node.name)));
-        // Only captured JSON members replace the parent value. An audit may
-        // also expand a scalar, whose original text must remain visible.
-        const group = node.rawJSON !== undefined && node.children?.length;
+        // An individual scalar keeps its original value even when an audit
+        // adds children. Expanded containers already show their data below.
+        const group = node.bodyGroup || (node.rawJSON !== undefined && node.children?.length);
         row.insertCell().textContent = group ? '-' : fieldValue(node);
         row.insertCell().textContent = displayValue(a.expected);
         row.insertCell().textContent = display(a.ownership);

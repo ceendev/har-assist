@@ -306,6 +306,63 @@ test('audited bodies distinguish computed children from captured fields in Inspe
     assert.equal(ui.query('.response-panel [data-body-mode="audit"]'),null);
 });
 
+test('multipart and $body keep one expandable tree, field coverage and original audit pointers in every view', async t => {
+    const text = [
+        '--demo', 'Content-Disposition: form-data; name="sku"', '', 'A',
+        '--demo', 'Content-Disposition: form-data; name="disk"', '', '25/64',
+        '--demo', 'Content-Disposition: form-data; name="notes"', '', 'retained',
+        '--demo--', ''
+    ].join('\r\n');
+    const item = entry(text,'','multipart/form-data; boundary=demo');
+    item.request.url = 'https://example.test/';
+    item.request._audit = {id:'r',name:'Upload',url:{host:{status:'passed'}},postData:[
+        {name:'$body',status:'failed',children:[
+            {name:'sku',value:'old',description:'inside'},
+            {name:'disk',status:'unaudited',children:[{name:'total',value:64}]},
+            {name:'checksum',status:'failed',value:'computed'}
+        ]},
+        {name:'sku',status:'passed',description:'direct'}
+    ]};
+    const ref = pointer => ({requestId:'r',pointer:'/_audit/postData/0'+pointer});
+    const log = {entries:[item],_audit:{
+        id:'report',name:'Uploads',version:'1.0',producer:{name:'Test'},
+        summary:{requests:1,passed:2,failed:2,unaudited:1,unauditable:0,errors:0},
+        failed:[ref(''),ref('/children/2')],unaudited:[ref('/children/1')],unauditable:[],errors:[]
+    }};
+    const ui = await showLog(t,log);
+    function check(table) {
+        assert.deepEqual(cells(table,'tbody td:first-child'),['$body','sku','disk','total','notes','checksum']);
+        assert.deepEqual(cells(table,'tbody td:nth-child(2)'),['-','A','25/64','64','retained','computed']);
+        assert.deepEqual(cells(table,'tbody td:last-child'),['未通过','通过','未审计','—','审计缺失','未通过']);
+        assert.deepEqual(cells(table,'tr[aria-description="审计解析的子字段"] td:first-child'),['total','checksum']);
+        assert.equal(table.tBodies[0].rows[1].cells[4].textContent,'direct');
+        const toggle = table.querySelector('[aria-label="展开或折叠 $body"]');
+        toggle.click();
+        assert.deepEqual(cells(table,'tbody tr:not([hidden]) td:first-child'),['$body']);
+        toggle.click();
+    }
+    check(auditedBody(ui));
+    ui.click('.request-panel .har-body-viewer .body-viewer-tools',true);
+    await Promise.all(ui.pending);
+    const detached = await openDOM(t,ui.host.panels.at(-1));
+    check(detached.query('#body-editor .audit-table'));
+    detached.click('[data-body-mode="text"]');
+    assert.equal(detached.window.bodyViewer.getText(),text.replace(/\r\n/g,'\n'));
+    assert.equal(detached.window.bodyViewer.body.original,text);
+    ui.click('.request-panel .tab[name="参数"]');
+    check(ui.query('[data-table="obj.request.postData.params"] .audit-table'));
+    assert.equal(JSON.stringify(ui.window.har.log),JSON.stringify(log));
+    assert.deepEqual(Array.from(ui.window.auditFile.warnings),[]);
+    ui.click('.request-items [index="0"] .audit-report-button');
+    assert.equal(ui.window.document.querySelectorAll('.todo-row').length,4);
+    assert.deepEqual(cells(ui.window.document,'.todo-row[aria-description] .todo-name'),['$body.checksum']);
+    ui.click('.audit-close');
+    const report = await openSide(t,ui,'audit');
+    assert.equal(report.window.document.querySelectorAll('.audit-issue').length,4);
+    report.click('.issue-row[aria-description] .issue-toggle');
+    assert.deepEqual(cells(report.window.document,'.audit-pointer'),['/_audit/postData/0/children/2']);
+});
+
 test('JSON groups show a dash in the body tree while reports keep the full captured JSON', async t => {
     const product = '{"id":9223372036854775807,"label":"<b>copy me</b>"}';
     const items = '[ ' + product + ', null ]';
@@ -362,6 +419,20 @@ test('only actual JSON containers with members hide their values and composite s
     assert.deepEqual(cells(detailed,'tr[aria-description="审计解析的子字段"] td:first-child'),['available','total']);
     ui.click('[aria-label="展开或折叠 disk"]');
     assert.deepEqual(cells(detailed,'tbody tr:not([hidden]) td:nth-child(2)'),['-','-','123','0','25/64','{}','[]','"-"']);
+});
+
+test('a $body-wrapped response array keeps its recorded elements and fields unmarked', async t => {
+    const item = entry('', '[{"id":"A-42"}]');
+    item.response._audit = {content:[{name:'$body',children:[{name:'[0]',children:[
+        {name:'id',value:'A-42',children:[{name:'prefix',value:'A'}]}
+    ]}]}]};
+    const ui = await showLog(t,{entries:[item]});
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.response-panel .tab[name="响应体"]');
+    ui.click('.response-panel [data-body-mode="audit"]');
+    const table = ui.query('.response-panel .page.show .audit-table');
+    assert.deepEqual(cells(table,'tbody td:first-child'),['$body','[0]','id','prefix']);
+    assert.deepEqual(cells(table,'tr[aria-description] td:first-child'),['prefix']);
 });
 
 test('response tables leave captured JSON children unmarked and distinguish nested header and content analysis', async t => {

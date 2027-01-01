@@ -140,7 +140,8 @@ function matchesSearchText(value, query, mode, caseSensitive) {
 function getHeaderSearchValues(headers) {
     var values = [];
     (Array.isArray(headers) ? headers : []).forEach(function (header) {
-        values.push(header.name || "", header.value || "", (header.name || "") + ": " + (header.value || ""));
+        var value = header.value ?? header.fileName ?? "";
+        values.push(header.name || "", value, (header.name || "") + ": " + value);
     });
     return values;
 }
@@ -154,10 +155,11 @@ function createSearchValues(reqItem, entity, responseBody) {
     var response = reqItem.response;
     var notes = Object.values(entity.comments).filter(Boolean);
     var postData = request.postData || {};
+    var params = entity.formParams || postData.params;
     var requestValues = [entity.fullURL, entity.method, entity.rawRequest, postData.mimeType || ""]
         .concat(getHeaderSearchValues(request.headers), getHeaderSearchValues(request.cookies),
-            getHeaderSearchValues(request.queryString), getHeaderSearchValues(postData.params), postData.text || "");
-    (Array.isArray(postData.params) ? postData.params : []).forEach(function (parameter) {
+            getHeaderSearchValues(request.queryString), getHeaderSearchValues(params), postData.text || "");
+    (Array.isArray(params) ? params : []).forEach(function (parameter) {
         requestValues.push(parameter.fileName || "", parameter.contentType || "");
     });
     var responseValues = [String(response.status), response.statusText || "", entity.status,
@@ -169,7 +171,7 @@ function createSearchValues(reqItem, entity, responseBody) {
         "request-type": [entity.method, entity.protocolGroup],
         "request-headers": getHeaderSearchValues(request.headers),
         "request-body": [postData.text || ""],
-        "request-params": getHeaderSearchValues(request.queryString).concat(getHeaderSearchValues(postData.params)),
+        "request-params": getHeaderSearchValues(request.queryString).concat(getHeaderSearchValues(params)),
         "request-cookies": getHeaderSearchValues(request.cookies),
         request: requestValues,
         "response-type": [entity.mimeType],
@@ -1115,10 +1117,10 @@ function selectReq(index) {
             window.HarAudit.renderTable(this, fields, { file: auditFile, entry: selectedReq.obj });
             return;
         }
-        var table = getNested(this.dataset.table);
         // A multipart file can have a fileName but no inline value in HAR 1.2.
         var form = this.dataset.table === "obj.request.postData.params";
-        var rows = Array.isArray(table) ? table.filter(row => row?.value !== undefined || (form && row?.fileName)) : [];
+        var table = form ? selectedReq.formParams : getNested(this.dataset.table);
+        var rows = Array.isArray(table) ? table.filter(row => row?.value !== undefined || (form && row?.fileName !== undefined)) : [];
         this.parentElement.hidden = !rows.length;
         if (!rows.length) return;
         if ($(this).attr("data-key-label")) {
@@ -1397,6 +1399,7 @@ function addRequestItem(reqItem) {
     var formatted = false;
     var responseBody = decodeResponseBody(responseContent, mimeType);
     var requestPostData = reqItem.request.postData || {};
+    var audited = auditFile?.requests[reqs.length];
     var requestBody = format(requestPostData.text || "", requestPostData.mimeType || getHeaderValue(reqItem.request.headers, "content-type"));
     if (responseContent.text != null) {
         content = responseBody;
@@ -1432,6 +1435,7 @@ function addRequestItem(reqItem) {
         "index": reqs.length,
         "content": content,
         "requestBody": requestBody,
+        "formParams": audited ? audited.formParams : window.HarAudit.formParams(reqItem.request),
         "requestBodyRaw": requestPostData.text || "",
         "requestBodyMime": requestPostData.mimeType || getHeaderValue(reqItem.request.headers, "content-type") || "",
         "responseBodyRaw": responseBody,

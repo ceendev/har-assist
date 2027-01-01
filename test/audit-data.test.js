@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { inspectLog, childFields, displayValue, fieldLocation } = require('../src/webview/audit/audit-data');
+const { inspectLog, childFields, tableChildren, displayValue, fieldLocation } = require('../src/webview/audit/audit-data');
 const sample = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/examples/har-audit-1.0.har'), 'utf8')).log;
 
 test('body rows come from the original JSON, including unmatched leaves and exact values, without changing the report', () => {
@@ -67,6 +67,144 @@ test('body sources retain duplicate form fields, numeric strings, UTF-8, filenam
     assert.equal(obj.groups.request[2].audit.status,'failed');
     assert.deepEqual(inspect(undefined,audit).groups.request,[]);
     assert.deepEqual(inspect({text:''},audit).groups.request,[]);
+});
+
+test('multipart text yields ordered form fields, exact repeated values and filenames without changing the capture', () => {
+    const text = [
+        '--Form-1', 'Content-Disposition: form-data; name="tag"', '', 'first',
+        '--Form-1', 'Content-Disposition: form-data; name="tag"', '', ' 雪+%20 ', 'second line',
+        '--Form-1', 'Content-Disposition: form-data; name="empty"', '', '',
+        '--Form-1', 'Content-Disposition: form-data; name="upload"; filename="a;b.txt"',
+        'Content-Type: text/plain', '', 'file contents', '--Form-1--', ''
+    ].join('\r\n');
+    const request = {
+        url:'https://example.test/', postData:{mimeType:'multipart/form-data; boundary=Form-1',text},
+        _audit:{id:'r1',name:'upload',postData:[{name:'tag',value:' 雪+%20 \r\nsecond line',status:'passed'}]}
+    };
+    const original = JSON.stringify(request);
+    const result = inspectLog({_audit:{},entries:[{request}]}).requests[0];
+    assert.deepEqual(result.groups.request.map(n=>[n.name,n.value,n.audit?.status]), [
+        ['tag','first',undefined],['tag',' 雪+%20 \r\nsecond line','passed'],
+        ['empty','',undefined],['upload','a;b.txt',undefined]
+    ]);
+    assert.equal(result.groups['obj.request.postData.params'], result.groups.request);
+    assert.deepEqual(result.missing.filter(i=>i.node.location.location==='请求体').map(i=>i.node.location.name),
+        ['tag[0]','empty','upload']);
+    assert.equal(JSON.stringify(request),original);
+});
+
+test('multipart checks both MIME sources, infers only a complete form and falls back without partial rows', () => {
+    const mimeType = 'multipart/form-data';
+    const boundary = 'A+B.01(2)?';
+    const header = 'Multipart/Form-Data; charset=UTF-8; Boundary="' + boundary + '"';
+    const text = ['--'+boundary,'content-disposition: FORM-DATA; name="a;\\"b"', '',
+        'alpha','--'+boundary+'-not-a-delimiter','omega','--'+boundary+'--',''].join('\n');
+    function names(body, contentType) {
+        const request = {url:'https://example.test/',postData:body,headers:[{name:'content-TYPE',value:contentType}]};
+        return inspectLog({_audit:{},entries:[{request}]}).requests[0].groups.request.map(n=>n.name);
+    }
+    assert.deepEqual(names({mimeType,text},header),['a;"b']);
+    assert.deepEqual(names({text:'preamble\n'+text},header),['a;"b']);
+    assert.deepEqual(names({mimeType,text,params:[]}),['a;"b']);
+    assert.deepEqual(names({mimeType,text,params:[{name:'recorded',value:'only'}]}),['recorded']);
+    assert.deepEqual(names({mimeType:'text/plain',text}),['$body']);
+    assert.deepEqual(names({mimeType,text},mimeType+'; boundary=wrong'),['$body']);
+    assert.deepEqual(names({mimeType:header,text},mimeType+'; boundary=wrong'),['$body']);
+    assert.deepEqual(names({mimeType,text:text.slice(0,-3)}),['$body']);
+    assert.deepEqual(names({mimeType,text:text.replace('--'+boundary+'--','--'+boundary+'\nInvalid\n\nbad\n--'+boundary+'--')}),['$body']);
+});
+
+test('multipart extended filenames never expose the uploaded contents as a parameter value', () => {
+    const postData = {mimeType:'multipart/form-data',text:[
+        '--file', "Content-Disposition: form-data; name=upload; filename*=UTF-8''%E9%9B%AA%20map.png",
+        'Content-Type: image/png', '', 'not-a-field', '--file--'
+    ].join('\r\n')};
+    const request = {url:'https://example.test/',postData};
+    const [upload] = inspectLog({_audit:{},entries:[{request}]}).requests[0].groups.request;
+    assert.equal(upload.name,'upload');
+    assert.equal(upload.value,'雪 map.png');
+});
+
+test('Base64 multipart decodes text parts using their own charset and keeps binary uploads opaque', () => {
+    const bytes = Buffer.concat([
+        Buffer.from('--m\r\nContent-Disposition: form-data; name="city"\r\n\r\n杭州\r\n' +
+            '--m\r\nContent-Disposition: form-data; name="accent"\r\nContent-Type: text/plain; charset=windows-1252\r\n\r\n'),
+        Buffer.from([0xe9]),
+        Buffer.from('\r\n--m\r\nContent-Disposition: form-data; name="file"; filename="图.bin"\r\n\r\n'),
+        Buffer.from([0xff,0,0xfe]), Buffer.from('\r\n--m--\r\n')
+    ]);
+    const postData = {mimeType:'multipart/form-data; boundary="m"',encoding:'base64',text:bytes.toString('base64')};
+    const request = {url:'https://example.test/',postData};
+    const file = inspectLog({_audit:{},entries:[{request}]});
+    assert.deepEqual(file.requests[0].groups.request.map(n=>[n.name,n.value]),[
+        ['city','杭州'],['accent','é'],['file','图.bin']
+    ]);
+    assert.equal(postData.text,bytes.toString('base64'));
+    postData.text = 'invalid!';
+    assert.deepEqual(inspectLog({_audit:{},entries:[{request}]}).requests[0].groups.request.map(n=>n.name),['$body']);
+});
+
+test('whole-body verdicts coexist with repeats and structured fields, while a literal $body stays a real field', () => {
+    function inspect(postData, audits) {
+        const request = {url:'https://example.test/',postData,_audit:{id:'r',name:'Test',postData:audits}};
+        return inspectLog({_audit:{},entries:[{request}]}).requests[0].groups.request;
+    }
+    const wrapper = {name:'$body',status:'passed',children:[
+        {name:'tag',value:'one',status:'failed'}, {name:'tag',value:'two',status:'unaudited'},
+        {name:'parsed',value:0}
+    ]};
+    const direct = {name:'tag',value:'two',status:'passed'};
+    for (const postData of [
+        {mimeType:'application/x-www-form-urlencoded',text:'tag=one&tag=two&x='},
+        {mimeType:'multipart/form-data',params:[{name:'tag',value:'one'},{name:'tag',value:'two'},{name:'x',value:''}]}
+    ]) {
+        const groups = inspect(postData,[direct,wrapper]);
+        assert.deepEqual(groups.map(n=>n.name),['$body']);
+        assert.deepEqual(tableChildren(groups[0]).map(n=>[n.name,n.value,n.pointer,!!n.derived,!!n.missing]),[
+            ['tag','one','/_audit/postData/1/children/0',false,false],
+            ['tag','two','/_audit/postData/0',false,false],
+            ['x','',undefined,false,true],
+            ['parsed',0,'/_audit/postData/1/children/2',true,false]
+        ]);
+    }
+    const [obj] = inspect({text:'{"id":0}'},[{name:'$body',status:'passed'}]);
+    assert.equal(obj.name,'$body');
+    assert.equal(tableChildren(obj)[0].missing,true);
+    const [arr] = inspect({text:'[1,2]'},[{name:'$body',status:'failed',children:[{name:'[1]',status:'passed'}]}]);
+    assert.equal(arr.name,'$body');
+    assert.deepEqual(tableChildren(arr).map(n=>[n.name,n.audit?.status,!!n.derived]),[['[0]',undefined,false],['[1]','passed',false]]);
+    const literal = inspect({mimeType:'multipart/form-data',params:[{name:'$body',value:'actual'},{name:'x',value:'first'}]},
+        [{name:'$body',status:'passed',children:[{name:'x',value:'computed'}]}]);
+    assert.deepEqual(literal.map(n=>[n.name,n.value]),[['$body','actual'],['x','first']]);
+    assert.equal(tableChildren(literal[0])[0].derived,true);
+    const [opaque] = inspect({mimeType:'multipart/form-data',text:'truncated'},[wrapper]);
+    assert.equal(opaque.value,'truncated');
+    assert.ok(tableChildren(opaque).every(n=>n.derived));
+});
+
+test('direct body annotations take priority without dropping deeper $body evidence or duplicating children', () => {
+    const request = {
+        url:'https://example.test/', postData:{text:'{"device":{"disk":"25/64","raw":false}}'},
+        _audit:{id:'r',name:'Read',url:{host:{status:'passed'}},postData:[
+            {name:'device',children:[{name:'disk',status:'passed',children:[{name:'free',value:25}]}]},
+            {name:'$body',status:'passed',children:[{name:'device',children:[
+                {name:'disk',children:[{name:'free',value:1},{name:'total',value:64,status:'failed'}]},
+                {name:'raw',status:'unaudited'}
+            ]}]}
+        ]}
+    };
+    const result = inspectLog({_audit:{},entries:[{request}]}).requests[0];
+    const [root] = result.groups.request;
+    const [device] = tableChildren(root);
+    const members = tableChildren(device);
+    assert.deepEqual(members.map(n=>[n.name,n.audit?.status,!!n.derived]),[
+        ['disk','passed',false],['raw','unaudited',false]
+    ]);
+    const details = tableChildren(members[0]);
+    assert.deepEqual(details.map(n=>[n.name,n.value,n.derived]),[['free',25,true],['total',64,true]]);
+    assert.equal(details[1].pointer,'/_audit/postData/1/children/0/children/0/children/1');
+    assert.equal(result.issues[0].node,details[1]);
+    assert.equal(result.missing.length,0);
 });
 
 test('observed JSON takes precedence over a stale form MIME type, with named array children and literal keys kept distinct', () => {

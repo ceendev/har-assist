@@ -46,6 +46,9 @@ and interactive checks.
 - With a file report, **审计缺失** marks captured fields without matching audit
   information. **未审计** is an explicit decision from the producer. Both the
   Inspector and detached editors build the body tree from `request.postData`.
+- Inspect and search multipart form fields even when the HAR saved only the
+  request body text. A `$body` audit can keep its overall verdict alongside
+  individual field results. The original body stays available in the viewer.
 - Open **报告** on a request row to compare values with expectations. Search
   within that request, filter by audit result, and expand a row for its full
   values, notes, and source paths.
@@ -151,6 +154,12 @@ Inspector 和独立正文页使用同一份字段列表。请求体的顶层字�
 
 从 0.1.42 起，已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。额外子字段不会增加本地缺失数。原始 `log._audit`、请求审计和各项引用保持不变。
 
+### 查看 multipart 表单
+
+从 0.1.44 起，普通 HAR 和带审计的 HAR 都可以在「参数」里查看 `multipart/form-data` 表单，并用「请求参数」搜索字段名、值或文件名。表单保留原始顺序、重名项和空值。上传文件的参数行显示文件名，正文仍可在「请求体」中查看。
+
+Har Assist 优先读取非空的 `postData.params`。只有 `text` 时，先检查 `postData.mimeType` 和请求头 `Content-Type` 中的 `boundary`。两处都省略分隔符时，尝试从首行识别并验证整份表单。分隔符冲突、正文截断或分段无法识别时，保留整段正文，审计表按 `$body` 展示，避免列出不完整的字段。
+
 ### 查看单条请求报告
 
 点击请求行末的「报告」按钮。弹窗顶部的编号与 Inspector 一致，展开「请求详情」可以查看完整 URL、审计 ID 和请求说明。
@@ -245,6 +254,27 @@ interface RequestAudit {
 - JSON 对象按同层原始键名对应，嵌套字段写入父项的 `children`。键名里的点号和方括号按字面匹配。数组元素按下标命名为 `[0]`、`[1]`。顶层数组可用 `$body` 的 `children` 标注元素。表单同名字段保留出现顺序并写出各自的值，以便只审计部分字段时准确对应。非结构化正文按 `$body` 整体展示。
 - Cookie 通过实际存在的 `Cookie` 请求头审计，单个 Cookie 可以是子节点。不在 `entry` 本身、原始 `postData`、`params[]`、`cookies[]` 或 `response` 中挂载审计。响应可作为输入。没有对应原始元素时不伪造头或查询参数。
 - 计算说明及脚本引用写在 `algorithm`。实测值、补充说明分别使用 `value`、`information`。无需额外的 `actual`、`message`、`encrypt` 或 `decrypt` 字段。
+
+**整体审计与字段审计**　如果能拆出原始字段，也提供了整体审计，可将名为 `$body` 的节点放入 `request._audit.postData`。例如表单依次包含 `sku=A`、`disk=25/64` 和 `notes=sample`，可以写成下列数组。
+
+```json
+[
+  {
+    "name": "$body",
+    "status": "failed",
+    "information": "整份表单校验失败",
+    "children": [
+      { "name": "disk", "value": "25/64", "status": "unaudited" },
+      { "name": "checksum", "value": "computed" }
+    ]
+  },
+  { "name": "sku", "value": "A", "status": "passed" }
+]
+```
+
+- `$body` 父行保留整体结论，「值」显示 `-`。每个原始字段按实际顺序展示一次。直接标注优先，未标注的字段再匹配 `$body.children`。示例中的 `sku` 显示「通过」，`disk` 显示「未审计」，开启文件审计时 `notes` 显示「审计缺失」。只有额外计算出的 `checksum` 带淡青色底纹。
+- 整体结论不传给子项。报告仍按生产者写入的独立结论和原始指针统计。例如上面 `disk` 的引用是 `/_audit/postData/0/children/0`。避免对同一项重复写入结论。
+- 如果正文顶层确实存在名为 `$body` 的字段，优先按字面字段匹配。顶层 JSON 数组仅用 `$body.children` 标注元素、没有整体信息时，沿用原有的元素列表。
 
 **复合字段示例**　假设原始正文包含 `{"disk":"25/64"}`。如果需要分别展示可用空间和总容量，生产者可以在 `request._audit.postData` 中写入以下节点。
 

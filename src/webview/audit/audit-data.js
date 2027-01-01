@@ -1,6 +1,7 @@
 // Audit nodes keep their original HAR array position, even if a name and value repeat.
 const { parse, stringify, isSafeNumber, isLosslessNumber, LosslessNumber, isNumber } = require('lossless-json');
 const { alignObserved, alignResponse, pathRows } = require('./audit-observed');
+const { formParams } = require('../viewer/form-params');
 const record = value => value && typeof value === 'object' && !Array.isArray(value) && !isLosslessNumber(value);
 function parseAuditJSON(text) {
     // Keep the native parser for ordinary captures. Retain only numbers that
@@ -74,9 +75,15 @@ function childFields(node) {
 }
 function tableChildren(node) {
     if (!node.children) return auditChildren(node);
-    if (!node.audit?.children?.length) return node.children;
+    if (!node.audit?.children?.length && !node.wrapped) return node.children;
     // Keep the recorded order and count separate from the extra analysis.
     const extra = auditChildren(node).filter(child => child.derived);
+    if (node.wrapped) {
+        const names = new Set(extra.map(child => child.name));
+        for (const child of auditChildren(node.wrapped)) {
+            if (child.derived && !names.has(child.name)) extra.push(child);
+        }
+    }
     return extra.length ? node.children.concat(extra) : node.children;
 }
 function groupsFor({response}, result) {
@@ -153,6 +160,7 @@ function inspectRequest(file, entry, index) {
         list(items).some(p => own(p, '_audit'))))) return;
     const ra = req._audit;
     const result = { index, entry, counts: counts(), issues: [], missing: [], fields: new Map(), warnings: [] };
+    result.formParams = formParams(req);
     result.platform = nonempty(ra?.platform) ? ra.platform.trim() : '';
     result.platformVersion = result.platform && nonempty(ra.platformVersion) ? ra.platformVersion.trim() : '';
     const warn = message => {
@@ -320,6 +328,6 @@ function inspectLog(log) {
 
 module.exports = {
     record, list, own, statusText, validStatus, label, display, displayValue, fieldValue,
-    groupsFor, pathRows, childFields, tableChildren, fieldLocation, inspectLog, countKey,
+    groupsFor, pathRows, formParams, childFields, tableChildren, fieldLocation, inspectLog, countKey,
     parseAuditJSON, readCapture, stringify
 };

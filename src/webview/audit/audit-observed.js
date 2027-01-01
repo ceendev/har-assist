@@ -34,8 +34,7 @@ function jsonRows(text) {
     return {rows:node.children || [node],array:root.name === 'Array'};
 }
 
-function bodyRows(request) {
-    const params = request.postData?.params;
+function bodyRows(request, params) {
     if (Array.isArray(params) && params.length) {
         const rows = params.filter(p => typeof p?.name === 'string').map(p =>
             ({name:p.name,value:p.value === undefined ? p.fileName : p.value}));
@@ -74,11 +73,8 @@ function observe(result, node, location, coverage) {
     return node;
 }
 
-function matchBody(result, rows, audits, base, parent, coverage, array = false, indexed) {
+function bodyIndex(result, audits, base, array) {
     const byName = new Map();
-    const counts = new Map();
-    const positions = new Map();
-    for (const row of rows) counts.set(row.name,(counts.get(row.name) || 0) + 1);
     if (Array.isArray(audits)) audits.forEach((audit,i) => {
         const node = result.fields.get(base + '/' + i);
         if (!node) return;
@@ -86,38 +82,60 @@ function matchBody(result, rows, audits, base, parent, coverage, array = false, 
         if (!byName.has(key)) byName.set(key,[]);
         byName.get(key).push(node);
     });
+    return byName;
+}
+
+function takeCandidate(candidates, value, duplicate) {
+    if (!candidates?.length) return;
+    if (!duplicate) return candidates.shift();
+    // A partial audit of repeated names may describe a later occurrence.
+    const raw = stringify(value);
+    let match = candidates.findIndex(n => stringify(n.value) === raw);
+    if (match < 0) match = candidates.findIndex(n => n.value === undefined);
+    if (match >= 0) return candidates.splice(match,1)[0];
+}
+
+function matchBody(result, rows, audits, base, parent, coverage, {array, indexed, wrapper} = {}) {
+    const byName = bodyIndex(result,audits,base,array);
+    const fallback = wrapper && bodyIndex(result,wrapper.audit.children,wrapper.pointer + '/children',array);
+    const counts = new Map();
+    const positions = new Map();
+    for (const row of rows) counts.set(row.name,(counts.get(row.name) || 0) + 1);
     return rows.map(({name,value,children,rawJSON}) => {
-        const candidates = byName.get(name) || indexed?.(name) || [];
         const duplicate = counts.get(name) > 1;
         const index = positions.get(name) || 0;
         positions.set(name,index + 1);
-        // A partial audit of repeated names may describe a later occurrence.
-        // Reserve explicit values for matching rows before falling back to order.
-        let match = 0;
-        if (duplicate && candidates.length) {
-            const raw = stringify(value);
-            match = candidates.findIndex(n => stringify(n.value) === raw);
-            if (match < 0) match = candidates.findIndex(n => n.value === undefined);
-        }
-        const node = match < 0 ? {} : candidates.splice(match,1)[0] || {};
+        const direct = takeCandidate(byName.get(name) || indexed?.(name),value,duplicate);
+        const wrapped = takeCandidate(fallback?.get(name),value,duplicate);
+        const node = direct || wrapped || {};
         const path = parent + (array ? name : keyPart(name)) + (duplicate ? '[' + index + ']' : '');
         // A writer may label array items "items[0]" at the parent level.
         // Derive that key from the captured array; a literal sibling wins.
         const indexedItem = Array.isArray(value) && !node.audit && !duplicate
             ? suffix => !counts.has(name + suffix) && byName.get(name + suffix) : undefined;
         const nested = children?.length ? matchBody(result,children,node.audit?.children,
-            node.pointer + '/children',path,coverage,Array.isArray(value),indexedItem) : [];
+            node.pointer + '/children',path,coverage,{array:Array.isArray(value),indexed:indexedItem,wrapper:direct && wrapped}) : [];
         // The optional response extension is display-only. Match origins, but
         // keep its values, order and membership out of the request report.
         if (result.displayOnly) {
             if (node.derived) node.derived = false;
+            if (wrapped) wrapped.derived = false;
             return node;
         }
         node.name = name;
         node.value = value;
         if (rawJSON !== undefined) node.rawJSON = rawJSON;
         node.children = nested;
-        return observe(result,node,{path,location:'请求体',name:path.slice(4).replace(/^\./,'')},coverage);
+        const location = {path,location:'请求体',name:path.slice(4).replace(/^\./,'')};
+        // Two pointers can refer to the same recorded field. Keep both valid
+        // for reports but show the direct annotation only once in the tree.
+        if (direct && wrapped) {
+            wrapped.value = value;
+            if (rawJSON !== undefined) wrapped.rawJSON = rawJSON;
+            if (wrapped.audit.children?.length) node.wrapped = wrapped;
+            observe(result,wrapped,location,false);
+        }
+        return observe(result,node,location,coverage);
     });
 }
 
@@ -192,14 +210,19 @@ function alignPairs(result, key) {
 }
 
 function alignBody(result, {rows,array}, audits, base, coverage) {
-    if (array && Array.isArray(audits)) {
-        const wrapper = audits.findIndex(a => a?.name === '$body' && Array.isArray(a.children));
-        if (wrapper !== -1) {
-            base += '/' + wrapper + '/children';
-            audits = audits[wrapper].children;
-        }
-    }
-    return matchBody(result,rows,audits,base,'body',coverage,array);
+    // A real field named $body (or the one opaque row) takes precedence.
+    const index = Array.isArray(audits) && rows.length && !rows.some(row => row.name === '$body')
+        ? audits.findIndex(a => a?.name === '$body') : -1;
+    const wrapper = index < 0 ? undefined : result.fields.get(base + '/' + index);
+    const fields = matchBody(result,rows,audits,base,'body',coverage,{array,wrapper});
+    if (!wrapper || result.displayOnly) return fields;
+    // Legacy top-level arrays may use $body solely to index the elements.
+    if (array && Object.keys(wrapper.audit).every(key => key === 'name' || key === 'children') &&
+        !wrapper.auditChildren?.some(n => n.derived)) return fields;
+    wrapper.children = fields;
+    wrapper.bodyGroup = true;
+    wrapper.value = result.entry.request.postData.text ?? wrapper.value;
+    return [wrapper];
 }
 
 function alignResponse(response, nodes, childrenOf) {
@@ -224,7 +247,7 @@ function alignObserved(result, coverage) {
     }
     const audits = request._audit?.postData;
     if (!coverage && !Array.isArray(audits)) return;
-    const body = bodyRows(request);
+    const body = bodyRows(request,result.formParams);
     result.groups.request = alignBody(result,body,audits,'/_audit/postData',coverage);
     if (body.form) result.groups['obj.request.postData.params'] = result.groups.request;
 }

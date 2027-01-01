@@ -122,6 +122,35 @@ test('body and parameter tabs follow actual text and form rows, even on GET or s
     assert.deepEqual(tabs(ui, 'response'), ['原始']);
 });
 
+test('plain multipart captures expose searchable parameters and keep file contents in the original body only', async t => {
+    const text = ['--up','Content-Disposition: form-data; name="tag"','','one',
+        '--up','Content-Disposition: form-data; name="tag"','','<b>two</b>',
+        '--up','Content-Disposition: form-data; name="photo"; filename="a.txt"','','file-content','--up--'].join('\r\n');
+    const item = entry(text,'','multipart/form-data');
+    item.request.headers = [{name:'Content-Type',value:'multipart/form-data; boundary="up"'}];
+    const broken = entry(text.slice(0,-2),'','multipart/form-data');
+    const entries = [item,broken];
+    const ui = await openDOM(t,createHost().main,entries);
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="参数"]');
+    const page = ui.query('.request-panel .page.show');
+    assert.deepEqual(Array.from(page.querySelectorAll('.data-key'),e=>e.textContent),['tag','tag','photo']);
+    assert.deepEqual(Array.from(page.querySelectorAll('.data-value'),e=>e.textContent),['one','<b>two</b>','a.txt']);
+    assert.equal(page.querySelector('b, .audit-table'),null);
+    ui.click('.request-panel .tab[name="请求体"]');
+    assert.equal(ui.query('.request-panel [data-body-mode="audit"]'),null);
+    assert.equal(ui.window.bodyViewers.request.body.original,text);
+    ui.click('.request-items [index="1"]');
+    assert.equal(tabs(ui,'request').includes('参数'),false);
+    ui.query('.search-field').value = 'request-params';
+    for (const term of ['<b>two</b>','a.txt','file-content']) {
+        ui.query('.search').value = term;
+        ui.query('.search').dispatchEvent(new ui.window.Event('input',{bubbles:true}));
+        assert.deepEqual(Array.from(ui.window.visibleIndicies),term==='file-content'?[]:[0]);
+    }
+    assert.equal(JSON.stringify(ui.window.har.log.entries),JSON.stringify(entries));
+});
+
 test('Reqable entry comments and standard HAR message comments are literal, scoped and searchable', async t => {
     const noted = entry(), blank = entry(), requestOnly = entry(), responseOnly = entry();
     noted.comment = 'HA_ENTRY_33\n<img src=x onerror=alert(1)>';

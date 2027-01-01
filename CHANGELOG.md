@@ -2,6 +2,16 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.44
+
+- Read multipart form fields from captured text when the HAR omits form
+  parameters. Preserve repeated names, empty values and uploaded filenames
+  in the Inspector and parameter search. Incomplete forms keep their full body.
+- Keep an overall `$body` verdict above the captured fields in both audit
+  views. Direct field audits take priority, nested audits fill gaps and
+  only additional analysis gets the teal background. Report pointers and
+  the original capture stay intact.
+
 ## 0.1.43
 
 - Show `-` for request body objects and arrays whose members already appear
