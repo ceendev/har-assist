@@ -11,7 +11,7 @@
 Open a `.har` file to inspect requests and responses in a read-only editor.
 Harcat can open large captures that exceed VS Code's text-document size limit.
 
-Harcat 0.2.3 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
+Harcat 0.2.4 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
 comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
 Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
 
@@ -28,18 +28,39 @@ Use `harcat.open` for custom keybindings.
 ## Command line
 
 With Node.js 22 or later, install [@suminwell/harcat](https://www.npmjs.com/package/@suminwell/harcat)
-globally or run `npx @suminwell/harcat summary capture.har` without installing it globally.
+globally or run `npx @suminwell/harcat capture.har`.
 
 ```sh
 npm install -g @suminwell/harcat
+harcat capture.har
+harcat another.har
+harcat status
+harcat stop
+```
+
+Opening a file starts a background HTTP service and returns control to the
+terminal. Each file gets a private link on the same port. Harcat prints the
+file, size, request count, local and network URLs, PID and stop command.
+It opens the local URL on a desktop. From SSH or a headless system, use a
+printed network URL in a browser that can reach the host.
+
+**Use a trusted network.** The service listens on all IPv4 interfaces.
+Anyone who can reach it and has the full link can read the entire HAR,
+including cookies and credentials, over unencrypted HTTP. Run `harcat stop`
+to invalidate all links. Closing a browser tab leaves the service running.
+The browser viewer uses static HTML previews. Interactive audit checks run
+in an isolated worker only on user action.
+
+For terminal output, these commands read local files or standard input
+without starting a server or executing embedded scripts.
+
+```sh
 harcat summary capture.har
 harcat list capture.har
 harcat issues capture.har --json
 ```
 
-The CLI reads local files or standard input. It uses the same parser as the
-extension and never executes scripts embedded in a capture. See the
-[CLI guide](src/cli/README.md) for JSON output and exit codes.
+See the [CLI guide](src/cli/README.md) for link lifetime, JSON output and exit codes.
 
 ## Highlights
 
@@ -102,7 +123,7 @@ extension and never executes scripts embedded in a capture. See the
   JSON formatting and HTML preview never alter its content.
 - Preview images with zoom/pan/rotate, and play captured audio/video when the
   content is complete and its codec is supported by VS Code.
-- HTML Preview first shows a risk notice and a **确认预览** button. Only clicking
+- In VS Code, HTML Preview first shows a risk notice and a **确认预览** button. Only clicking
   this button enables captured scripts, live resources, links and forms; other
   requests and new tabs require their own confirmation. Relative resources resolve
   against the recorded request URL. The preview stays isolated from the VS Code
@@ -241,9 +262,9 @@ npm run check:package
 
 Press **F5** in VS Code to build and start the Extension Development Host,
 then open `test/fixtures/example.har` or `docs/examples/har-audit-2.0.example.har`.
-For a browser-only preview of the request list, serve the repository root
-on localhost after building and open `/test/preview/`. Use the Extension
-Development Host for clipboard operations and separate editor tabs.
+To test the browser viewer, run `npm run build:cli` and
+`node dist/cli/bin/harcat.js docs/examples/har-audit-2.0.example.har`.
+Run `node dist/cli/bin/harcat.js stop` when finished.
 
 The package command creates `harcat.vsix`. Install it with VS Code's
 **Extensions: Install from VSIX...** command.
@@ -256,7 +277,7 @@ for versioning, verification and retries.
 ## License and attribution
 
 Harcat is released under GPL-3.0 and retains the original project's license
-and copyright notices. See the [source for 0.2.3](https://github.com/ceendev/harcat/tree/v0.2.3)
+and copyright notices. See the [source for 0.2.4](https://github.com/ceendev/harcat/tree/v0.2.4)
 and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The Harcat icon was created specifically for this project without using the

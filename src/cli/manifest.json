@@ -1,7 +1,7 @@
 {
   "name": "@suminwell/harcat",
-  "version": "0.2.3",
-  "description": "Harcat CLI for reading HTTP Archive files, listing requests and inspecting HAR Audit 1.0 and 2.0 results.",
+  "version": "0.2.4",
+  "description": "View HAR files in a local or remote browser, list HTTP requests and inspect HAR Audit 1.0 and 2.0 reports from the command line.",
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/ceendev/harcat",
   "repository": {
@@ -11,12 +11,12 @@
   "bugs": {
     "url": "https://github.com/ceendev/harcat/issues"
   },
-  "keywords": ["har", "http-archive", "cli", "http", "reqable", "audit"],
+  "keywords": ["har", "har-viewer", "http-archive", "cli", "http", "reqable", "audit"],
   "engines": {
     "node": ">=22"
   },
   "bin": {
     "harcat": "bin/harcat.js"
   },
-  "files": ["bin/harcat.js", "licenses", "src", "scripts/build-cli.mjs"]
+  "files": ["bin/harcat.js", "bin/service.js", "web", "licenses", "src", "scripts", "THIRD_PARTY_NOTICES.md"]
 }

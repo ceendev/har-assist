@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{filename}} · Harcat</title>
+    <link rel="icon" href="icon.png">
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="content-viewer.css">
+    <link rel="stylesheet" href="platform-filter.css">
+    <link rel="stylesheet" href="analyzer.css">
+    <link rel="stylesheet" href="audit.css">
+    <link rel="stylesheet" href="codicon.css">
+    <link rel="stylesheet" href="request-report.css">
+    <link rel="stylesheet" href="audit-report.css">
+    <script defer src="jquery.min.js"></script>
+    <script defer src="components.bundle.js"></script>
+    <script defer src="host.js"></script>
+    <script defer src="analyzer.js"></script>
+</head>
+<body class="vscode-dark">
+    <!-- analyzer -->
+    <footer class="capture-info" aria-label="文件信息">
+        <img src="icon.png" alt="" width="18" height="18">
+        <strong>Harcat</strong>
+        <bdi>{{filename}}</bdi>
+        <span class="capture-count" role="status"></span>
+        <span class="capture-hint">双击请求查看详情</span>
+    </footer>
+    <noscript>请启用 JavaScript 查看 HAR 文件。</noscript>
+</body>
+</html>

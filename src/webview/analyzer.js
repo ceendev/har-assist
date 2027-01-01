@@ -10,8 +10,8 @@ var dismissToolbarHint;
 var selectedIndex = -1;
 var visibleIndicies = [];
 
-const vscode = acquireVsCodeApi();
-if (window.HarBodyViewer) window.HarBodyViewer.setHostApi(vscode);
+const viewerHost = window.harcatHost || acquireVsCodeApi();
+if (window.HarBodyViewer) window.HarBodyViewer.setHostApi(viewerHost);
 
 function getHeaderValue(headers, name) {
     var header = (Array.isArray(headers) ? headers : []).find(function (entry) {
@@ -152,7 +152,7 @@ function readComment(value) {
 
 function createSearchValues(reqItem, entity, responseBody) {
     var request = reqItem.request;
-    var response = reqItem.response;
+    var response = reqItem.response || {};
     var notes = Object.values(entity.comments).filter(Boolean);
     for (var note of entity.fieldComments || []) notes.push(note.text);
     var postData = request.postData || {};
@@ -461,6 +461,7 @@ function runSearch() {
     if (selectedIndex >= 0 && !visibleIndicies.includes(selectedIndex)) {
         closeInspector();
     }
+    viewerHost.showCount?.(visibleIndicies.length,reqs.length);
     updateRequestURLWidth();
 }
 
@@ -595,7 +596,7 @@ function setupInspectorURLScroller() {
             clientX = rect.left + rect.width / 2;
             clientY = rect.top + rect.height / 2;
         }
-        vscode.postMessage({ action: "copyRequestUrl", text: selectedReq.fullURL, clientX, clientY });
+        viewerHost.postMessage({ action: "copyRequestUrl", text: selectedReq.fullURL, clientX, clientY });
     }
 
     scroller.addEventListener("dblclick", function (event) {
@@ -693,8 +694,12 @@ function setupInspectorResizer() {
         splitter.setAttribute("aria-valuenow", Math.round(current));
     }
     if (typeof ResizeObserver === "function") {
+        // Switching to ID-only mode hides the horizontal scrollbar and can
+        // resize this same pane. Apply it outside the observation callback.
         var observer = new ResizeObserver(function () {
-            if (layout.classList.contains("has-inspector")) updateWidth();
+            requestAnimationFrame(function () {
+                if (layout.classList.contains("has-inspector")) updateWidth();
+            });
         });
         observer.observe(pane);
         observer.observe(inspector);
@@ -1187,24 +1192,6 @@ function selectReq(index) {
     renderBodyViews();
     window.HarInspector.refreshInspectorTabs(renderRawViews);
     renderRawViews();
-
-    $(".stack").html("");
-    if (selectedReq.obj._initiator?.type == "script") {
-        for (var i = 0; i < selectedReq.obj._initiator.stack.callFrames.length; i++) {
-            var frame = selectedReq.obj._initiator.stack.callFrames[i];
-            const re = new RegExp('(?:.+\/)([^\/?]+)', 'gm');
-            var URLMatch = re.exec(frame.url);
-            var file = URLMatch == null ? "" : URLMatch[1];
-            $(".stack").append(`<tr>
-                <td class="stack-frame-function">`+ (frame.functionName.length == 0 ? "(anonymous)" : frame.functionName) + `</td>
-                <td class="stack-frame-sID">`+ frame.scriptId + `</td>
-                <td class="stack-frame-location">(`+ frame.lineNumber + ":" + frame.columnNumber + `)</td>
-                <td class="stack-frame-file"><div>`+ file + `</div></td>
-            </tr>`);
-        }
-    }
-
-    $(".request-inspector").addClass("ready");
 }
 
 function formatXML(input, indent) {
@@ -1291,6 +1278,7 @@ function getBodyPayload(source, entry) {
 }
 
 function openViewerTab(source, mode, raw, httpMessage) {
+    if (viewerHost.openBody) return viewerHost.openBody(selectedReq.index, source, mode, !!httpMessage);
     var message = { action: "openNewTab", source: source, mode: mode, entryIndex: selectedReq.index };
     if (httpMessage) {
         message.text = raw;
@@ -1299,7 +1287,7 @@ function openViewerTab(source, mode, raw, httpMessage) {
         Object.assign(message, getBodyPayload(source));
         if (selectedAudit[source]?.length) message.auditLog = window.HarAudit.stringify(har.log);
     }
-    vscode.postMessage(message);
+    viewerHost.postMessage(message);
 }
 
 function destroyBodyEditors() {
@@ -1348,6 +1336,9 @@ async function loadHARByURL(harURL) {
     try {
         const response = await fetch(harURL);
         if (!response.ok) {
+            if (window.harcatHost && (response.status === 409 || response.status === 404)) {
+                throw new Error("文件已修改、移动或删除。请检查文件并重新运行 harcat 获取新链接。");
+            }
             throw new Error(`Unable to read HAR file (${response.status})`);
         }
         loadHAR(await response.text());
@@ -1363,6 +1354,10 @@ function loadHAR(harText) {
         if (!har?.log || !Array.isArray(har.log.entries)) {
             throw new Error("The HAR file does not contain a valid log.entries array.");
         }
+        if (viewerHost.renderTab) {
+            viewerHost.renderTab(parsed.file, { getBodyPayload, formatRawRequest, formatRawResponse });
+            return;
+        }
     } catch (error) {
         showLoadError(error instanceof SyntaxError ? new Error("The HAR file is not valid JSON.") : error);
         return;
@@ -1372,7 +1367,7 @@ function loadHAR(harText) {
     closeInspector();
     $(".request-items").empty();
     auditFile = parsed?.file;
-    if (auditFile) window.HarAudit.prepareReports(auditFile, vscode);
+    if (auditFile) window.HarAudit.prepareReports(auditFile, viewerHost);
     matchesPlatform = auditFile && window.HarToolbar.setupPlatformFilter(auditFile.requests, runSearch);
     populateFilterOptions(har.log.entries);
     for (var i = 0; i < har.log.entries.length; i++) {
@@ -1392,8 +1387,9 @@ function showLoadError(error) {
 function addRequestItem(reqItem) {
     var endpointRegEx = new RegExp("^[^:]*:\/\/([^/]*)([^?]*)");
     var endpointComponents = endpointRegEx.exec(reqItem.request.url);
-    var responseContent = reqItem.response.content || {};
-    var mimeType = responseContent.mimeType || getHeaderValue(reqItem.response.headers, "content-type") || "text/plain";
+    var response = reqItem.response || {};
+    var responseContent = response.content || {};
+    var mimeType = responseContent.mimeType || getHeaderValue(response.headers, "content-type") || "text/plain";
     var application = getApplicationInfo(reqItem);
     var domain = getRequestDomain(reqItem.request.url);
     var endpoint = endpointComponents ? endpointComponents[2] : reqItem.request.url;
@@ -1424,7 +1420,7 @@ function addRequestItem(reqItem) {
         content = format(content, mimeType);
     }
     var item = {
-        "method": reqItem.request.method,
+        "method": reqItem.request.method || "—",
         "time": reqItem.time,
         "fullURL": reqItem.request.url,
         "requestHost": domain ? [{ name: "主机", value: domain }] : [],
@@ -1432,16 +1428,16 @@ function addRequestItem(reqItem) {
         "comments": {
             entry: readComment(audited?.comments ? audited.comments.entry : reqItem.comment),
             request: readComment(audited?.comments ? audited.comments.request : reqItem.request.comment),
-            response: readComment(reqItem.response.comment)
+            response: readComment(response.comment)
         },
         "fieldComments": audited?.comments?.extra || [],
         "domain": domain,
         "endpoint": endpoint,
         "application": application.key,
         "applicationLabel": application.label,
-        "httpVersion": reqItem.request.httpVersion || reqItem.response.httpVersion || "HTTP/1.1",
+        "httpVersion": reqItem.request.httpVersion || response.httpVersion || "HTTP/1.1",
         "referer": referer,
-        "status": reqItem.response.status + " " + reqItem.response.statusText,
+        "status": [response.status, response.statusText].join(" ").trim(),
         "index": reqs.length,
         "displayId": auditFile?.displayIds?.[reqs.length],
         "content": content,
@@ -1457,7 +1453,7 @@ function addRequestItem(reqItem) {
         "httpVersionGroup": getHttpVersionGroup(reqItem),
         "methodGroup": getMethodGroup(reqItem.request.method),
         "contentGroup": getContentGroup(mimeType),
-        "statusGroup": getStatusGroup(reqItem.response.status),
+        "statusGroup": getStatusGroup(response.status),
         "rawRequest": formatRawRequest(reqItem),
         "rawResponse": formatRawResponse(reqItem),
         "obj": reqItem
@@ -1469,7 +1465,8 @@ function addRequestItem(reqItem) {
 
 function addRequestGUIItem(entity) {
     var newItem = $(".templates .request-item").first().clone();
-    newItem.attr("type", entity.obj.request.method);
+    var status = entity.obj.response?.status;
+    newItem.attr("type", entity.method);
     newItem.attr("reqType", entity.obj._resourceType);
     newItem.attr("time", entity.obj.time);
     newItem.attr("endpoint", entity.endpoint);
@@ -1481,18 +1478,18 @@ function addRequestGUIItem(entity) {
     newItem.attr("method-group", entity.methodGroup);
     newItem.attr("content", entity.contentGroup);
     newItem.attr("status-group", entity.statusGroup);
-    newItem.attr("status", entity.obj.response.status);
+    newItem.attr("status", status ?? "—");
     newItem.attr("index", entity.index);
-    if (entity.obj.response.status !== 200) {
-        if (entity.obj.response.status >= 400) {
+    if (status != null && status !== 200) {
+        if (status >= 400) {
             newItem.attr("highlight", "red");
         } else {
             newItem.attr("highlight", "yellow");
         }
     }
     newItem.attr("index", entity.index);
-    newItem.find(".time").text(Math.round(entity.obj.time) + "ms");
-    newItem.find(".status").attr("status", entity.obj.response.status);
+    newItem.find(".time").text(Number.isFinite(entity.time) ? Math.round(entity.time) + "ms" : "—");
+    newItem.find(".status").attr("status", status ?? "—");
     newItem.find(".request-id").text(getDisplayRequestId(entity)).attr("title", getDisplayRequestId(entity));
     newItem.find(".application").text(entity.applicationLabel).attr("title", entity.applicationLabel);
     if (entity.method.length > 4) {
@@ -1533,7 +1530,7 @@ window.addEventListener('message', event => {
 });
 
 $(document).ready(function () {
-    setupGUI();
+    if (!viewerHost.renderTab) setupGUI();
     if (window.harSource) {
         loadHARByURL(window.harSource);
     } else {

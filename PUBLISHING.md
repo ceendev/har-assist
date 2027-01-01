@@ -100,8 +100,20 @@ npm publish "$archive" --access public --dry-run
 
 If publishing fails, check the registry before retrying the failed job on
 the original run. After processing, compare the registry integrity to the
-`harcat-cli` workflow artifact and try
-`npx @suminwell/harcat summary docs/examples/har-audit-2.0.example.har`.
+`harcat-cli` workflow artifact. Install the published package in a fresh
+profile and try the following commands with the synthetic examples.
+
+```sh
+harcat summary docs/examples/har-audit-2.0.example.har
+harcat docs/examples/har-audit-2.0.example.har
+harcat docs/examples/har-audit-1.0.har
+harcat status
+harcat stop
+```
+
+Before stopping, check both links share the PID and port, inspect a request
+and open the file report in a browser. Test a network URL on a trusted
+network. Confirm both links stop responding after `harcat stop`.
 
 ## Package contents and checks
 
@@ -111,6 +123,12 @@ entry point at `dist/extension.js` and the browser runtime in `dist/webview/`.
 CodeMirror and lossless JSON support. Its sibling `audit-worker.bundle.js`
 contains QuickJS and its WebAssembly runtime for user-triggered checks.
 The other browser scripts, styles and markup are copied without rewriting.
+
+`npm run build:cli` uses the same webview builder for the standalone
+viewer in `dist/cli/web`. The npm archive includes the CLI, its background
+service, browser resources, sources and licenses. `npm run check:cli`
+packs and installs this archive offline and tests the viewer through HTTP
+with a separate user directory for each service.
 
 Git ignores `dist/`. Both `npm run check` and VSCE's `vscode:prepublish` hook
 rebuild it. Ship the listed runtime files, icon, jQuery, Codicons CSS/font and

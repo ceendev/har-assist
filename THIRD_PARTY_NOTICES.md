@@ -1,5 +1,9 @@
 # Third-party notices
 
+The npm CLI ships the browser bundles and runtime assets under `web/`.
+The corresponding dependency licenses are under `licenses/`, grouped by
+package name and version. The paths below refer to the VS Code extension.
+
 Harcat bundles [CodeMirror 6](https://codemirror.net/), its selected language
 packages and supporting libraries (including Lezer, style-mod, crelt and
 w3c-keyname) into `dist/webview/components.bundle.js`. Their license files and package

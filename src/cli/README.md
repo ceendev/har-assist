@@ -1,20 +1,45 @@
 # Harcat CLI
 
-在终端读取 HTTP Archive（HAR）文件，查看请求和已有审计结果。支持标准 HAR、Reqable、[HAR Audit 1.0](https://github.com/ceendev/harcat/blob/ceen/AUDITHAR.md) 和 [HAR Audit 2.0](https://github.com/ceendev/harcat/blob/ceen/AUDITHAR2.0.md)。
+在浏览器或终端查看 HTTP Archive（HAR）文件、请求详情和已有审计结果。支持标准 HAR、Reqable、[HAR Audit 1.0](https://github.com/ceendev/harcat/blob/ceen/AUDITHAR.md) 和 [HAR Audit 2.0](https://github.com/ceendev/harcat/blob/ceen/AUDITHAR2.0.md)。
 
-需要 Node.js 22 或更高版本。工具在本地只读解析文件，不上传抓包数据，不执行 HAR 中的脚本。
+需要 Node.js 22 或更高版本。
 
 ## 安装
 
 ```sh
 npm install -g @suminwell/harcat
 harcat --version
-harcat summary capture.har
+harcat capture.har
 ```
 
-也可以直接运行 `npx @suminwell/harcat summary capture.har`。在项目中使用时，运行 `npm install --save-dev @suminwell/harcat` 可将版本写入项目依赖。
+也可以直接运行 `npx @suminwell/harcat capture.har`，结束时运行 `npx @suminwell/harcat stop`。
 
-## 命令
+## 在浏览器中查看
+
+首次运行 `harcat capture.har` 会在后台启动 HTTP 服务并返回终端。桌面环境会尝试自动打开默认浏览器。通过 SSH 或在无桌面环境中运行时，把输出中的远程地址复制到能访问该主机的浏览器。防火墙需要允许访问该端口。
+
+每次打开都会打印文件路径、大小、请求数、本机和远程地址、服务 PID 和停止命令。
+
+```sh
+harcat first.har
+harcat "second file.har"
+harcat status
+harcat stop
+```
+
+同一用户的多个终端共用一个进程和端口。不同文件各有独立的随机链接，即使文件同名也能区分。重复打开未变更的文件会返回原链接。文件修改后请重新运行命令获取新链接。
+
+- 双击请求行查看请求和响应。点击「报告」列查看单条请求的待办。
+- 点击「上下文」或「审计」打开独立标签页，双击正文或原始报文的模式栏可单独打开当前视图。
+- 关闭浏览器不会停止服务。`harcat status` 查看当前服务和全部链接，`harcat stop` 停止当前用户的服务，所有链接随即失效。
+
+**只在可信网络中使用。** 服务监听所有 IPv4 接口（`0.0.0.0`）的动态端口。HTTP 没有加密，任何能访问服务且持有完整链接的人都能读取整个 HAR，包括 Cookie、凭据和请求正文。分享前请脱敏，用完后及时停止服务。已下载的内容不会被撤回。
+
+查看器资源随 npm 包提供。网页里的 HTML 正文采用静态预览，禁用脚本、表单和外部资源。审计复核需要主动操作，计算在浏览器的隔离环境中运行。
+
+## 在终端中查看
+
+下列命令只在本地读取文件或标准输入，不启动 HTTP 服务，也不执行 HAR 中的脚本。
 
 | 命令 | 输出 |
 | --- | --- |
@@ -40,9 +65,10 @@ JSON 输出包含 `result` 和 `warnings`。汇总中的 `requestCounts` 统计�
 
 ```sh
 harcat summary har-audit-2.0.example.har
+harcat har-audit-2.0.example.har
 ```
 
-样例包含 3 次请求，2 次提供审计，12 项独立字段结论，17 项审计缺失，共 23 项待办。需要查看正文树、原始报告或交互式复核时，可用 [Harcat for VS Code](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat) 打开同一个文件。
+样例包含 3 次请求，2 次提供审计，12 项独立字段结论，17 项审计缺失，共 23 项待办。在浏览器中双击第一行，选择「请求体 → 审计」即可核对订单金额。也可用 [Harcat for VS Code](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat) 打开同一个文件。
 
 ## License
 

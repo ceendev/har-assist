@@ -1004,23 +1004,6 @@ body {
     color: var(--vscode-charts-red);
 }
 
-table.stack {
-    table-layout: fixed;
-    width: 100%;
-}
-
-.stack-frame-file div {
-    word-wrap: break-word;
-    word-break: break-all;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    overflow: hidden;
-}
-
-.stack-frame-file {
-    width: 65%;
-}
-
 .container.request-inspector .page {
     margin-top: 0;
     display: flex;
@@ -1397,18 +1380,6 @@ body.resizing-columns * {
 
 .inspector-timing-bars .data-bar[keyName="Wait"] {
     background: var(--vscode-gitDecoration-addedResourceForeground);
-}
-
-.stack-frame-function {
-    padding-right: 15px;
-    font-weight: bold;
-    color: var(--vscode-editorLineNumber-foreground);
-    width: 15%;
-}
-
-.stack-frame-sID,
-.stack-frame-location {
-    width: 10%;
 }
 
 @keyframes load {

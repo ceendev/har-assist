@@ -12,7 +12,10 @@ function prepareReports(file, host) {
         const panel = control.dataset.auditPanel;
         control.disabled = !!file.unavailable;
         control.hidden = panel === 'context' ? file.contextItems === undefined : !file.hasReport && file.scriptItems === undefined;
-        control.onclick = () => host.postMessage({action: 'openAuditPanel', panel, auditLog: stringify(file.log)});
+        control.onclick = () => {
+            if (host.openPanel) return host.openPanel(panel);
+            host.postMessage({action: 'openAuditPanel', panel, auditLog: stringify(file.log)});
+        };
     }
     document.querySelector('.audit-alert')?.remove();
     if (file.warnings.length) {

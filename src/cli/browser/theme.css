@@ -1,0 +1,102 @@
+/* Standalone equivalent of the theme variables injected by VS Code. */
+:root {
+    color-scheme: dark;
+    --vscode-font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --vscode-editor-font-family: Menlo, Consolas, "Liberation Mono", monospace;
+    --vscode-editor-font-size: 13px;
+    --vscode-editor-foreground: #dadce0;
+    --vscode-editor-background: #1e1f22;
+    --vscode-editorGroup-border: #3c3e42;
+    --vscode-editorGroupHeader-tabsBackground: #26282c;
+    --vscode-editorLineNumber-foreground: #9b9fa6;
+    --vscode-editor-selectionBackground: #264f78;
+    --vscode-descriptionForeground: #a8adb5;
+    --vscode-textLink-foreground: #66b7fc;
+    --vscode-textLink-activeForeground: #8dcaff;
+    --vscode-textCodeBlock-background: #191a1d;
+    --vscode-list-hoverBackground: #2c3036;
+    --vscode-list-inactiveSelectionBackground: #343a42;
+    --vscode-focusBorder: #2999e2;
+    --vscode-input-background: #303237;
+    --vscode-input-foreground: var(--vscode-editor-foreground);
+    --vscode-input-placeholderForeground: var(--vscode-descriptionForeground);
+    --vscode-input-border: #464950;
+    --vscode-dropdown-background: var(--vscode-input-background);
+    --vscode-inputOption-activeBorder: var(--vscode-focusBorder);
+    --vscode-inputOption-activeBackground: #154568;
+    --vscode-inputOption-activeForeground: #fff;
+    --vscode-button-background: #1268a1;
+    --vscode-button-foreground: #fff;
+    --vscode-button-hoverBackground: #177cbf;
+    --vscode-panel-border: var(--vscode-editorGroup-border);
+    --vscode-editorWidget-background: #25272a;
+    --vscode-editorHoverWidget-background: var(--vscode-editorWidget-background);
+    --vscode-editorHoverWidget-border: var(--vscode-input-border);
+    --vscode-widget-shadow: #0006;
+    --vscode-toolbar-hoverBackground: #ffffff19;
+    --vscode-scrollbarSlider-background: #ffffff28;
+    --vscode-scrollbarSlider-hoverBackground: #ffffff40;
+    --vscode-terminal-ansiBrightBlack: #91959e;
+    --vscode-interactive-inactiveCodeBorder: var(--vscode-input-border);
+    --vscode-debugTokenExpression-boolean: #76b9f1;
+    --vscode-debugTokenExpression-string: #ce9178;
+    --vscode-debugTokenExpression-number: #b5cea8;
+    --vscode-symbolIcon-propertyForeground: #9cdcfe;
+    --vscode-symbolIcon-functionForeground: #dcdcaa;
+    --vscode-symbolIcon-keywordForeground: #c586c0;
+    --vscode-charts-red: #f57878;
+    --vscode-charts-blue: #58aaff;
+    --vscode-charts-yellow: #e6bf67;
+    --vscode-charts-green: #81cb89;
+    --vscode-charts-orange: #ec9b63;
+    --vscode-charts-purple: #c8a3ff;
+    --vscode-errorForeground: #ff9088;
+    --vscode-debugTokenExpression-error: var(--vscode-errorForeground);
+    --vscode-editorMarkerNavigationError-background: var(--vscode-charts-red);
+    --vscode-editorWarning-foreground: var(--vscode-charts-yellow);
+    --vscode-gitDecoration-addedResourceForeground: var(--vscode-charts-green);
+    --vscode-testing-iconPassed: var(--vscode-charts-green);
+}
+
+:root:not(.inspector-maximized) .main-layout { bottom: 30px; }
+.inspector-maximized .capture-info { display: none; }
+.capture-info {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 29px;
+    padding: 0 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    border-top: 1px solid var(--vscode-editorGroup-border);
+    background: var(--vscode-editorGroupHeader-tabsBackground);
+    color: var(--vscode-descriptionForeground);
+}
+.capture-info strong { font-weight: 600; color: var(--vscode-editor-foreground); }
+.capture-info bdi {
+    margin-left: 4px;
+    padding-left: 12px;
+    border-left: 1px solid var(--vscode-input-border);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.capture-count { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.capture-hint { margin-left: auto; }
+.load-error { padding: 16px; color: var(--vscode-errorForeground); }
+@media (max-width: 620px) {
+    .capture-hint { display: none; }
+    :root .main-layout {
+        --request-id-default-width: 40px;
+        --request-application-width: 80px;
+        --request-method-width: 60px;
+        --inspector-width: calc(100% - var(--request-id-track) - var(--splitter-width));
+    }
+    .request-list-pane .request-item { touch-action: manipulation; }
+    .request-list-pane :is(.request-list-header,.request-item) > :is(.time,.status,.request-time-header,.request-status-header) {
+        position: relative;
+        right: auto;
+        box-shadow: none;
+    }
+}

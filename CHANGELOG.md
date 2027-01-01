@@ -2,6 +2,19 @@
 
 All notable changes to Harcat are documented here.
 
+## 0.2.4
+
+- Open a capture with `harcat capture.har` in a local or remote browser.
+  Each file gets a separate link on one background HTTP service. The CLI
+  prints file details, addresses, PID and stop instructions, and opens the
+  default browser on a desktop. Use `harcat status` and `harcat stop` to
+  manage the service. Share links only on trusted networks.
+- Inspect requests, responses and audit reports using the same viewer as
+  VS Code. Browser HTML previews are static. Incomplete captures without a
+  response or initiator stack can still be inspected.
+- Update the Marketplace title to **Harcat - Har File Viewer & Http Archive Viewer**.
+  The extension ID stays `suminwell.harcat`.
+
 ## 0.2.3
 
 - Rename the VS Code Marketplace listing to **Harcat - HAR Viewer(HTTP Archive Viewer)**.

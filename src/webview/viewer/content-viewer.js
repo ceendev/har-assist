@@ -142,19 +142,24 @@ function mount(container, text, mimeType, options = {}) {
     }
     function preview() {
         if (body.preview === 'html') {
+            const inert = hostApi?.staticHTML;
             const consent = node('div', 'body-html-consent');
-            consent.append(node('strong', '', '真实预览安全提醒'));
-            consent.append(node('p', '', '真实预览会执行 HTML 中的脚本、加载外部资源，链接和表单可能向真实网站发送请求。请仅预览可信内容。'));
+            consent.append(node('strong', '', inert ? 'HTML 静态预览' : '真实预览安全提醒'));
+            consent.append(node('p', '', inert ? '仅展示捕获的 HTML，禁用脚本、表单和外部资源。' :
+                '真实预览会执行 HTML 中的脚本、加载外部资源，链接和表单可能向真实网站发送请求。请仅预览可信内容。'));
             const start = node('button', 'body-html-start', '确认预览'); start.type = 'button';
             start.addEventListener('click', () => {
                 if (destroyed || mode !== 'preview' || !content.contains(consent)) return;
                 const frame = node('iframe', 'body-html-preview');
-                frame.title = 'HTML 真实预览';
-                // Do not grant same-origin or top-navigation access to the VS
-                // Code host. Only this explicit click enables active content.
-                frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals');
+                frame.title = inert ? 'HTML 静态预览' : 'HTML 真实预览';
+                // A shared browser link never enables active captured content.
+                // The VS Code host can grant a live preview on explicit consent.
+                frame.setAttribute('sandbox', inert ? '' : 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals');
                 frame.referrerPolicy = 'no-referrer';
-                frame.srcdoc = previewHTML(body.text, options.baseURL); content.replaceChildren(frame);
+                frame.srcdoc = inert
+                    ? `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">` + body.text
+                    : previewHTML(body.text, options.baseURL);
+                content.replaceChildren(frame);
             });
             consent.append(start); content.append(consent); return;
         }
