@@ -17,6 +17,21 @@ Har Assist 0.2.0 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
 comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
 Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
 
+## Command line
+
+With Node.js 22 or later, install the [Har Assist CLI](https://www.npmjs.com/package/har-assist)
+or run it directly with `npx`.
+
+```sh
+npx har-assist summary capture.har
+npx har-assist list capture.har
+npx har-assist issues capture.har --json
+```
+
+The CLI reads local files or standard input. It uses the same parser as the
+extension and never executes scripts embedded in a capture. See the
+[CLI guide](src/cli/README.md) for JSON output and exit codes.
+
 ## Highlights
 
 - Open `.har` files directly with a first-class VS Code custom editor.

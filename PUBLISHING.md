@@ -10,6 +10,26 @@ This identity and its Marketplace presentation are independent from the upstream
 project. The README retains the required license attribution and states the
 non-affiliation prominently.
 
+## npm CLI
+
+The CLI version and executable are defined in `src/cli/manifest.json`. Its
+release is independent of the VS Code version. The root `package.json` is
+the extension manifest. Publish only an archive built from `dist/cli`.
+
+```sh
+npm ci
+npm run check:cli
+npm pack ./dist/cli --pack-destination ./dist
+version=$(node -p "require('./src/cli/manifest.json').version")
+archive="./dist/har-assist-$version.tgz"
+npm publish "$archive" --access public --dry-run
+```
+
+Inspect the archive and install it into a clean prefix. For a public release,
+use `npm publish "$archive" --access public` with that exact archive. Verify
+the registry version, integrity, executable and a sample command after the
+registry finishes processing the upload.
+
 ## One-time setup
 
 Create a GitHub environment named `marketplace` under **Settings > Environments**.

@@ -60,6 +60,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:cli": "node scripts/build-cli.mjs",
+    "check:cli": "npm run build:cli && node --test test/cli.test.js",
     "vscode:prepublish": "npm run build",
     "check": "npm run build && node --check dist/extension.js && node --check dist/webview/analyzer.js && node --check dist/webview/panel.js && node test/custom-editor.test.js && node test/har-entry.test.js && node test/filter-behavior.test.js && node --test test/audit-data.test.js test/audit-view.test.js test/audit-worker.test.js test/toolbar.test.js test/body-data.test.js test/content-viewer.test.js test/request-list.test.js test/overview-data.test.js test/overview.test.js test/request-path.test.js",
     "lint": "eslint .",

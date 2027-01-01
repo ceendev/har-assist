@@ -1,0 +1,22 @@
+{
+  "name": "har-assist",
+  "version": "0.2.0",
+  "description": "Inspect HTTP Archive files and read HAR Audit 1.0 and 2.0 reports from the command line.",
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/ceendev/har-assist",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ceendev/har-assist.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ceendev/har-assist/issues"
+  },
+  "keywords": ["har", "http-archive", "cli", "http", "reqable", "audit"],
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "har-assist": "bin/har-assist.js"
+  },
+  "files": ["bin/har-assist.js", "licenses", "src", "scripts/build-cli.mjs"]
+}
