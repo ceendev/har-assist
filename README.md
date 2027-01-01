@@ -13,9 +13,9 @@ Open a `.har` file and Har Assist takes over automatically. The file opens as a
 dedicated read-only network workspace instead of raw JSON, including large HAR
 files that exceed VS Code's normal text-document size limit.
 
-Producing audited captures? See the [HAR Audit 1.0 producer specification / HAR 文件审计扩展规范](AUDITHAR.md)
-and [sample HAR](docs/examples/har-audit-1.0.har) to try the audit viewer
-and interactive checks.
+Producing audited captures? See the [HAR Audit 2.0 specification](AUDITHAR2.0.md)
+and [2.0 sample](docs/examples/har-audit-2.0.example.har). For Har Assist 0.1.45 and earlier,
+use [HAR Audit 1.0](AUDITHAR.md) and its [sample](docs/examples/har-audit-1.0.har).
 
 ## Highlights
 
@@ -116,9 +116,10 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 | `log.entries[i].request.comment` | 请求 → 备注 → 请求备注 |
 | `log.entries[i].response.comment` | 响应 → 备注 → 响应备注 |
 
-## HAR Audit 1.0
+## HAR Audit 文件规范
 
-生成带审计数据的 HAR 文件，请参阅 [HAR 文件审计扩展规范](AUDITHAR.md)。
+- [HAR Audit 2.0](AUDITHAR2.0.md) 使用原生 `comment` 保存审计对象。[类型定义](docs/examples/har-audit-2.0.d.ts) · [完整样例](docs/examples/har-audit-2.0.example.har) · [仅上下文样例](docs/examples/har-audit-2.0.context-only.har)
+- [HAR Audit 1.0](AUDITHAR.md) 使用 `_audit`、`_context` 和 `_script`，适用于 0.1.31 至 0.1.45 的阅读器和现有生成工具。
 
 ## 在 Har Assist 中复核
 
