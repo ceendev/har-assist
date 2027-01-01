@@ -1,9 +1,10 @@
 {
-  "name": "har-assist",
-  "displayName": "Har Assist",
-  "description": "A visual HAR assistant for VS Code with automatic file opening, fast request filtering, resizable tables, and split request/response inspection.",
-  "version": "0.2.0",
-  "publisher": "yeceen",
+  "name": "harcat",
+  "private": true,
+  "displayName": "Harcat",
+  "description": "Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports. Formerly Har Assist.",
+  "version": "0.2.1",
+  "publisher": "suminwell",
   "homepage": "https://github.com/ceendev/har-assist",
   "license": "GPL-3",
   "repository": {
@@ -33,15 +34,15 @@
     "editor"
   ],
   "activationEvents": [
-    "onCommand:har-assist.open",
-    "onCustomEditor:har-assist.editor"
+    "onCommand:harcat.open",
+    "onCustomEditor:harcat.editor"
   ],
   "main": "./dist/extension.js",
   "contributes": {
     "customEditors": [
       {
-        "viewType": "har-assist.editor",
-        "displayName": "Har Assist",
+        "viewType": "harcat.editor",
+        "displayName": "Harcat",
         "selector": [
           {
             "filenamePattern": "*.har"
@@ -53,8 +54,8 @@
     "commands": [
       {
         "title": "Open HAR File",
-        "command": "har-assist.open",
-        "category": "Har Assist"
+        "command": "harcat.open",
+        "category": "Harcat"
       }
     ]
   },
@@ -65,7 +66,7 @@
     "vscode:prepublish": "npm run build",
     "check": "npm run build && node --check dist/extension.js && node --check dist/webview/analyzer.js && node --check dist/webview/panel.js && node test/custom-editor.test.js && node test/har-entry.test.js && node test/filter-behavior.test.js && node --test test/audit-data.test.js test/audit-view.test.js test/audit-worker.test.js test/toolbar.test.js test/body-data.test.js test/content-viewer.test.js test/request-list.test.js test/overview-data.test.js test/overview.test.js test/request-path.test.js",
     "lint": "eslint .",
-    "package": "vsce package --out har-assist.vsix",
+    "package": "vsce package --out harcat.vsix",
     "check:package": "node --test test/package.test.js",
     "pretest": "npm run build && npm run lint",
     "test": "node ./test/runTest.js"
@@ -77,7 +78,7 @@
     "@types/node": "14.x",
     "@types/vscode": "^1.67.0",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "3.9.2",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^8.14.0",
     "glob": "^8.0.1",

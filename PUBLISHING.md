@@ -1,77 +1,90 @@
-# Publishing Har Assist
+# Publishing Harcat
 
-The extension identity is `yeceen.har-assist`:
+Harcat has two independent distributions. The VS Code extension uses the
+Marketplace ID [`suminwell.harcat`](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat).
+The npm package [`@suminwell/harcat`](https://www.npmjs.com/package/@suminwell/harcat)
+provides the `harcat` executable. Existing Har Assist installations continue
+using their previous IDs. See the [migration instructions](README.md#install-in-vs-code).
 
-- Marketplace publisher ID: `yeceen`.
-- Extension name: `har-assist`.
-- Source repository: <https://github.com/ceendev/har-assist>.
+## VS Code releases
 
-This identity and its Marketplace presentation are independent from the upstream
-project. The README retains the required license attribution and states the
-non-affiliation prominently.
+1. Update the version in `package.json` and `package-lock.json`. Document the
+   release in [CHANGELOG.md](CHANGELOG.md).
+2. Run the checks below with Node.js 22 or later and install `harcat.vsix`
+   in an isolated VS Code profile. Check a standard HAR and both audit formats.
+3. Push to `ceen`. [Build and Publish](.github/workflows/actions.yml) compares
+   the version with the branch tip before the push. A new version produces
+   a tag, a GitHub Release, and the tested `harcat.vsix`.
+4. The Marketplace job downloads the release asset, verifies its SHA-256,
+   and runs `vsce publish --packagePath harcat.vsix --oidc`. Check the public
+   listing and install the published version after validation finishes.
+
+```sh
+npm ci
+npm run lint
+npm run check
+npm run check:cli
+npm run package
+npm run check:package
+```
+
+Pull requests and branch pushes without a version change run checks only.
+Tag pushes and version changes on `main` can create GitHub releases. Only
+`ceen` can publish to Marketplace. A Marketplace version is immutable.
+
+If a Marketplace upload fails after GitHub release creation, first check
+the publisher dashboard for an upload still being validated. For a failed
+job, rerun the failed jobs on the original workflow run. A manual retry
+from `ceen` also checks that the tag points to the current commit and
+the rebuilt VSIX has identical contents. The existing asset stays intact.
+
+```sh
+gh workflow run actions.yml --ref ceen -f publish=true \
+  -f release_tag="v$(node -p "require('./package.json').version")"
+```
+
+## Marketplace authentication
+
+[Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#secure-automated-publishing-to-visual-studio-marketplace)
+uses a short-lived GitHub OIDC token. The `suminwell` publisher policy
+**Harcat release** authorizes these settings.
+
+| Setting | Value |
+| --- | --- |
+| Repository owner | `ceendev` (ID `325867239`) |
+| Repository | `har-assist` (ID `1359690326`) |
+| Workflow | `actions.yml` |
+| GitHub environment | `harcat-marketplace` |
+| Deployment branch | `ceen` only |
+
+Only the Marketplace job has `id-token: write`. The workflow uses the
+pinned `@vscode/vsce` from the lockfile. It requires no stored Marketplace
+PAT or Azure login. Do not point this job at the old publisher's environment.
+
+After a repository rename, verify the permanent owner and repository IDs in
+the publisher dashboard. Update both manifests, repository links and this
+table. Check the generated Marketplace README, npm README and image URLs
+before the next release. The extension ID and npm package name stay the same.
 
 ## npm CLI
 
-The CLI version and executable are defined in `src/cli/manifest.json`. Its
-release is independent of the VS Code version. The root `package.json` is
-the extension manifest. Publish only an archive built from `dist/cli`.
+The CLI version and executable are defined in `src/cli/manifest.json`. The
+root extension manifest is private to npm. Publish only the archive built
+from `dist/cli`. The VS Code release workflow does not publish to npm.
 
 ```sh
 npm ci
 npm run check:cli
 npm pack ./dist/cli --pack-destination ./dist
 version=$(node -p "require('./src/cli/manifest.json').version")
-archive="./dist/har-assist-$version.tgz"
+archive="./dist/suminwell-harcat-$version.tgz"
 npm publish "$archive" --access public --dry-run
 ```
 
 Inspect the archive and install it into a clean prefix. For a public release,
-use `npm publish "$archive" --access public` with that exact archive. Verify
-the registry version, integrity, executable and a sample command after the
-registry finishes processing the upload.
-
-## One-time setup
-
-Create a GitHub environment named `marketplace` under **Settings > Environments**.
-If deployment restrictions are configured, allow the version tags used for
-releases.
-
-Har Assist uses Microsoft Entra ID with GitHub OIDC for long-term publishing; no
-stored PAT is required.
-
-1. Configure a user-assigned managed identity in Azure and record its client ID
-   and tenant ID.
-2. Configure its GitHub federated credential with:
-   - Issuer: `https://token.actions.githubusercontent.com`
-   - Subject: `repo:ceendev@325867239/har-assist@1359690326:environment:marketplace`
-   - Audience: `api://AzureADTokenExchange`
-3. Add the managed identity to the Azure DevOps organization connected to the
-   Marketplace publisher, with **Stakeholder** access.
-4. Add its Azure DevOps profile ID to publisher `yeceen` as a **Contributor**.
-5. Set GitHub Actions variables `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` at the
-   repository or `marketplace` environment level.
-
-The numeric organization and repository IDs in the immutable OIDC subject stay
-stable across a GitHub repository rename, but the repository name embedded in the
-subject changes. Update the Azure federated credential to the exact subject above
-after renaming the repository.
-
-References: [Marketplace authentication](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#secure-automated-publishing-to-visual-studio-marketplace)
-and [Azure Login with OIDC](https://github.com/Azure/login#login-with-openid-connect-oidc-recommended).
-
-## Release a version
-
-1. Update the version in `package.json` and synchronize `package-lock.json`.
-2. Run `npm ci`, `npm run check`, `npm run package`, and `npm run check:package`.
-3. Install and verify `har-assist.vsix` locally.
-4. Commit and push to `ceen` or `main`.
-5. The **Auto Release on Version Bump** workflow detects the version change,
-   builds and checks the VSIX, creates its tag and GitHub Release, then publishes
-   to Marketplace.
-
-Pushes without a version change and pull requests build and verify only. Existing
-release/tag and manual publishing workflows remain available for retries. A
-published version cannot be reused; increment the version for every release.
+use `npm publish "$archive" --access public` with that exact archive. After
+processing, compare the registry integrity to the local tarball and try
+`npx @suminwell/harcat summary docs/examples/har-audit-2.0.example.har`.
 
 ## Package contents and checks
 
@@ -90,36 +103,20 @@ of the VSIX.
 `npm run check:package` extracts the actual VSIX into a temporary directory and
 runs viewer and audit tests using only its packaged runtime resources. It also
 checks CSS image/font references, licenses, and size budgets (1 MiB compressed,
-3 MiB installed). Both publishing workflows run this check before uploading.
+3 MiB installed). The release workflow runs this check before uploading.
 The check requires `unzip`, available on the Ubuntu runners and macOS.
 
-For local checks without leaving a VSIX in the source directory:
+Use a temporary directory for local checks to keep the source directory clean.
 
 ```bash
 task_package_dir=$(mktemp -d)
-npx --no-install vsce package --out "$task_package_dir/har-assist.vsix"
-HAR_ASSIST_VSIX="$task_package_dir/har-assist.vsix" npm run check:package
+npx --no-install vsce package --out "$task_package_dir/harcat.vsix"
+HARCAT_VSIX="$task_package_dir/harcat.vsix" npm run check:package
 ```
-
-To retry a release explicitly:
-
-```bash
-gh workflow run actions.yml --repo ceendev/har-assist --ref v0.1.0 \
-  -f publish=true -f release_tag=v0.1.0
-```
-
-The Marketplace URL will be
-<https://marketplace.visualstudio.com/items?itemName=yeceen.har-assist> after the
-first approved publication.
-
-Because the publisher was previously restricted by Marketplace enforcement,
-contact `VSMarketplace@microsoft.com` and obtain confirmation that the publisher
-is unlocked before attempting the first Har Assist release. A new extension ID
-must not be used to bypass an unresolved Marketplace restriction.
 
 ## Icon provenance
 
-The Har Assist icon was created specifically for this project on September 11,
+The Harcat icon was created specifically for this project on September 11,
 2026 using OpenAI image-generation tooling. No upstream artwork, screenshots, or
 other extension icons were provided as inputs or references.
 

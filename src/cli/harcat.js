@@ -6,9 +6,9 @@ const { parseArgs } = require('node:util');
 const { version } = require('./manifest.json');
 const { readCapture, fieldLocation, label } = require('../webview/audit/audit-data');
 
-const help = `Har Assist ${version}
+const help = `harcat ${version} · Harcat CLI
 
-用法  har-assist <summary|list|issues> <文件.har|-> [--json]
+用法  harcat <summary|list|issues> <文件.har|-> [--json]
 
   summary    请求数、审计覆盖、字段统计和待办数
   list       请求编号、方法、状态码、平台、主机和路径
@@ -19,8 +19,8 @@ const help = `Har Assist ${version}
   -v, --version   查看版本
   -h, --help      查看帮助
 
-示例  har-assist summary capture.har
-      har-assist issues - --json < capture.har`;
+示例  harcat summary capture.har
+      harcat issues - --json < capture.har`;
 
 // Captures are untrusted. Keep terminal control sequences out of human output.
 function text(value) {

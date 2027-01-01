@@ -7,13 +7,21 @@ const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'packa
 const customEditors = manifest.contributes && manifest.contributes.customEditors;
 const readme = fs.readFileSync(path.resolve(__dirname, '..', 'README.md'), 'utf8');
 
-assert.strictEqual(`${manifest.publisher}.${manifest.name}`, 'yeceen.har-assist');
-assert.strictEqual(manifest.displayName, 'Har Assist');
+assert.strictEqual(`${manifest.publisher}.${manifest.name}`, 'suminwell.harcat');
+assert.strictEqual(manifest.displayName, 'Harcat');
+assert.deepStrictEqual(manifest.contributes.commands, [
+	{ title: 'Open HAR File', command: 'harcat.open', category: 'Harcat' }
+]);
+assert.ok(manifest.activationEvents.includes('onCommand:harcat.open'));
+assert.ok(readme.includes('https://marketplace.visualstudio.com/items?itemName=suminwell.harcat'));
 assert.strictEqual(
 	manifest.description,
-	'A visual HAR assistant for VS Code with automatic file opening, fast request filtering, resizable tables, and split request/response inspection.'
+	'Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports. Formerly Har Assist.'
 );
-assert.strictEqual(manifest.repository.url, 'https://github.com/ceendev/har-assist');
+assert.match(manifest.repository.url, /^https:\/\/github\.com\/ceendev\/(har-assist|harcat)$/);
+assert.strictEqual(manifest.homepage, manifest.repository.url);
+assert.strictEqual(manifest.bugs.url, manifest.repository.url + '/issues');
+assert.strictEqual(require('../src/cli/manifest.json').homepage, manifest.repository.url);
 assert.strictEqual(manifest.icon, 'assets/icon.png');
 const icon = fs.readFileSync(path.resolve(__dirname, '..', manifest.icon));
 assert.ok(readme.includes(`src="${manifest.icon}"`), 'README must reference the Marketplace icon');
@@ -29,23 +37,25 @@ assert.strictEqual(fs.existsSync(path.resolve(__dirname, '..', 'demo.gif')), fal
 
 assert.ok(Array.isArray(customEditors), 'the manifest must contribute a custom editor');
 assert.deepStrictEqual(customEditors[0], {
-	viewType: 'har-assist.editor',
-	displayName: 'Har Assist',
+	viewType: 'harcat.editor',
+	displayName: 'Harcat',
 	priority: 'default',
 	selector: [{ filenamePattern: '*.har' }]
 });
 
 assert.ok(
-	manifest.activationEvents.includes('onCustomEditor:har-assist.editor'),
+	manifest.activationEvents.includes('onCustomEditor:harcat.editor'),
 	'the extension must activate when VS Code opens the custom editor'
 );
 
 const registrations = [];
+const commands = [];
 const copiedTexts = [];
 const webviewMessages = [];
 const vscode = {
 	commands: {
-		registerCommand() {
+		registerCommand(id) {
+			commands.push(id);
 			return { dispose() {} };
 		}
 	},
@@ -92,8 +102,9 @@ try {
 	Module._load = originalLoad;
 }
 
+assert.deepStrictEqual(commands, ['harcat.open']);
 assert.strictEqual(registrations.length, 1, 'activation must register one custom editor');
-assert.strictEqual(registrations[0].viewType, 'har-assist.editor');
+assert.strictEqual(registrations[0].viewType, 'harcat.editor');
 assert.strictEqual(registrations[0].options.supportsMultipleEditorsPerDocument, false);
 assert.strictEqual(registrations[0].options.webviewOptions.retainContextWhenHidden, true);
 assert.strictEqual(typeof registrations[0].provider.openCustomDocument, 'function');

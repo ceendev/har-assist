@@ -6,19 +6,16 @@ on:
     tags: ['v*']
   pull_request:
     branches: [ceen, main]
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the checked-out version to Marketplace
+        description: Publish the verified GitHub release to Marketplace from ceen
         required: true
         default: false
         type: boolean
       release_tag:
-        description: Release tag to validate (for example, v0.1.0)
+        description: Release tag to validate (for example, v0.2.1)
         required: true
-        default: v0.1.0
         type: string
 
 permissions:
@@ -27,91 +24,121 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: Validate extension identity and release version
+      - name: Validate extension identity and detect a release
+        id: version
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+          BEFORE: ${{ github.event.before }}
         run: |
           node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const { appendFileSync } = require('node:fs');
           const manifest = require('./package.json');
-          if (`${manifest.publisher}.${manifest.name}` !== 'yeceen.har-assist') {
-            throw new Error('Expected extension ID yeceen.har-assist');
+          const { GITHUB_EVENT_NAME, GITHUB_REF_TYPE, BEFORE, RELEASE_TAG, GITHUB_OUTPUT } = process.env;
+          if (manifest.publisher !== 'suminwell' || manifest.name !== 'harcat') {
+            throw new Error('Expected extension ID suminwell.harcat');
           }
-          if (process.env.RELEASE_TAG && process.env.RELEASE_TAG !== `v${manifest.version}`) {
-            throw new Error(`Release tag must be v${manifest.version}`);
+          const tag = 'v' + manifest.version;
+          if (RELEASE_TAG && RELEASE_TAG !== tag) throw new Error('Expected release tag ' + tag);
+          let release = Boolean(RELEASE_TAG);
+          if (GITHUB_EVENT_NAME === 'push' && GITHUB_REF_TYPE === 'branch' && /^[a-f0-9]{40}$/.test(BEFORE) && !/^0+$/.test(BEFORE)) {
+            const previous = JSON.parse(execFileSync('git', ['show', BEFORE + ':package.json'], {encoding:'utf8'}));
+            release = previous.version !== manifest.version;
           }
+          appendFileSync(GITHUB_OUTPUT, 'tag=' + tag + '\nrelease=' + release + '\n');
           NODE
       - run: npm ci
+      - run: npm run lint
       - run: npm run check
+      - run: npm run check:cli
       - run: npm run package
       - run: npm run check:package
       - uses: actions/upload-artifact@v4
         with:
-          name: har-assist-vsix
-          path: har-assist.vsix
+          name: harcat-vsix
+          path: harcat.vsix
           if-no-files-found: error
 
-  publish:
-    if: github.repository == 'ceendev/har-assist' && ((github.event_name == 'release' && github.event.release.prerelease == false) || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish == true))
+  github-release:
     needs: build
+    # Permanent IDs keep the release boundary intact across repository renames.
+    if: >-
+      github.repository_owner_id == '325867239' && github.repository_id == '1359690326' &&
+      github.event_name != 'pull_request' && needs.build.outputs.release == 'true'
     runs-on: ubuntu-latest
-    environment: marketplace
+    permissions:
+      contents: write
     concurrency:
-      group: marketplace-publish
+      group: harcat-release-${{ needs.build.outputs.tag }}
+      cancel-in-progress: false
+    outputs:
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: harcat-vsix
+      - name: Create or verify the GitHub release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+            gh release download "$TAG" -p harcat.vsix -D released --repo "$GITHUB_REPOSITORY"
+            # ZIP timestamps can differ on a rebuild. Never overwrite a released VSIX.
+            unzip -q harcat.vsix -d checked
+            unzip -q released/harcat.vsix -d published
+            diff -qr checked published
+            archive=released/harcat.vsix
+          else
+            gh release create "$TAG" harcat.vsix --target "$GITHUB_SHA" --generate-notes \
+              --title "Harcat ${TAG#v}" --repo "$GITHUB_REPOSITORY"
+            archive=harcat.vsix
+          fi
+          echo "digest=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+  marketplace:
+    needs: [build, github-release]
+    if: >-
+      github.ref == 'refs/heads/ceen' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    runs-on: ubuntu-latest
+    environment: harcat-marketplace
+    concurrency:
+      group: harcat-marketplace
       cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: har-assist-vsix
-      - name: Check publishing credentials
-        env:
-          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-        run: |
-          if [ -z "$AZURE_CLIENT_ID" ] || [ -z "$AZURE_TENANT_ID" ]; then
-            echo "::error::Set AZURE_CLIENT_ID and AZURE_TENANT_ID in the marketplace environment. See PUBLISHING.md."
-            exit 1
-          fi
-      - name: Sign in to Azure with GitHub OIDC
-        uses: azure/login@v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          allow-no-subscriptions: true
-      - name: Publish using Microsoft Entra ID
-        run: npx --no-install vsce publish --packagePath har-assist.vsix --azure-credential --skip-duplicate
-
-  github-release:
-    if: github.repository == 'ceendev/har-assist' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: har-assist-vsix
-      - name: Create GitHub release and attach VSIX
+      - run: npm ci --ignore-scripts
+      - name: Verify the exact GitHub release asset
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          TAG: ${{ needs.build.outputs.tag }}
+          DIGEST: ${{ needs.github-release.outputs.digest }}
         run: |
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" har-assist.vsix --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$RELEASE_TAG" har-assist.vsix --verify-tag --generate-notes --title "Har Assist ${RELEASE_TAG#v}" --repo "$GITHUB_REPOSITORY"
-          fi
+          gh release download "$TAG" -p harcat.vsix --repo "$GITHUB_REPOSITORY"
+          printf '%s  harcat.vsix\n' "$DIGEST" | sha256sum --check
+      - name: Publish Harcat with Marketplace Trusted Publishing
+        run: npx --no-install vsce publish --packagePath harcat.vsix --oidc

@@ -4,10 +4,10 @@ import { build } from 'esbuild';
 
 // Build a separate npm package. The root manifest belongs to the VS Code extension.
 const output = 'dist/cli';
-const bin = join(output, 'bin/har-assist.js');
+const bin = join(output, 'bin/harcat.js');
 await rm(output, {recursive:true, force:true});
 const {metafile} = await build({
-    entryPoints: ['src/cli/har-assist.js'],
+    entryPoints: ['src/cli/harcat.js'],
     outfile: bin,
     platform: 'node',
     target: 'node22',

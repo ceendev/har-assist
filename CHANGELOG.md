@@ -1,6 +1,16 @@
 # Changelog
 
-All notable changes to Har Assist are documented here.
+All notable changes to Harcat (formerly Har Assist) are documented here.
+
+## 0.2.1
+
+- Install **Harcat** as `suminwell.harcat`. The previous `yeceen.har-assist`
+  listing remains separate. To migrate, install Harcat and select it as the
+  default editor for `*.har`.
+- Use the new `harcat.open` command and `harcat.editor` file association.
+- Install the companion CLI with `npm install -g @suminwell/harcat`. Run
+  `harcat summary`, `harcat list` or `harcat issues` on a capture or stdin.
+  The CLI and VS Code extension share the HAR Audit 1.0 and 2.0 reader.
 
 ## 0.2.0
 

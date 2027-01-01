@@ -1,7 +1,7 @@
 const fs = require('fs');
 const vscode = require('vscode');
 
-const VIEW_TYPE = 'har-assist.editor';
+const VIEW_TYPE = 'harcat.editor';
 
 class HarCustomEditorProvider {
 	constructor(context) {
@@ -45,9 +45,9 @@ function activate(context) {
 		})
 	);
 
-	const openCommand = vscode.commands.registerCommand('har-assist.open', async function () {
+	const openCommand = vscode.commands.registerCommand('harcat.open', async function () {
 		if (vscode.window.activeTextEditor == null) {
-			vscode.window.showErrorMessage('Open a HAR file before running Har Assist.');
+			vscode.window.showErrorMessage('Open a HAR file before running Harcat.');
 			return;
 		}
 
@@ -194,7 +194,7 @@ async function copyBody(webview, message) {
 }
 
 function openViewer(context, kind, title, column, data) {
-	const panel = vscode.window.createWebviewPanel('har-assist.' + kind, title, column, {
+	const panel = vscode.window.createWebviewPanel('harcat.' + kind, title, column, {
 		enableScripts: true,
 		enableFindWidget: kind === 'audit',
 		retainContextWhenHidden: true,

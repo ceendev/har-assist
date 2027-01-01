@@ -6,22 +6,24 @@ const { join, resolve } = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const root = resolve(__dirname,'..');
-const scratch = mkdtempSync(join(tmpdir(),'har-assist-cli-'));
-const cli = join(scratch,'node_modules/har-assist/bin/har-assist.js');
+const scratch = mkdtempSync(join(tmpdir(),'harcat-cli-'));
+const cli = join(scratch,'node_modules/@suminwell/harcat/bin/harcat.js');
 const example = name => join(root, 'docs/examples/har-audit-' + name + '.har');
 const manifest = require('../src/cli/manifest.json');
 
 // Exercise the installable artifact without access to project dependencies or a registry.
 before(() => {
-    const npm = args => execFileSync(process.execPath, [process.env.npm_execpath, ...args,
-        '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], {cwd:scratch,encoding:'utf8'});
+    const npm = args => execFileSync(process.execPath, [process.env.npm_execpath,
+        '--offline', '--ignore-scripts', '--no-audit', '--no-fund', ...args], {cwd:scratch,encoding:'utf8'});
     const [pack] = JSON.parse(npm(['pack',join(root,'dist/cli'),'--json']));
-    assert.equal(pack.id, 'har-assist@' + manifest.version);
-    assert.ok(pack.files.some(f => f.path === 'bin/har-assist.js' && (f.mode & 0o111)));
+    assert.equal(pack.id, '@suminwell/harcat@' + manifest.version);
+    assert.deepEqual(manifest.bin, {harcat:'bin/harcat.js'});
+    assert.ok(pack.files.some(f => f.path === 'bin/harcat.js' && (f.mode & 0o111)));
     for (const file of pack.files) {
-        assert.match(file.path,/^(bin\/har-assist\.js|src\/.+\.(?:js|json)|licenses\/.+|scripts\/build-cli\.mjs|package\.json|README\.md|LICENSE\.md)$/);
+        assert.match(file.path,/^(bin\/harcat\.js|src\/.+\.(?:js|json)|licenses\/.+|scripts\/build-cli\.mjs|package\.json|README\.md|LICENSE\.md)$/);
     }
     npm(['install','--prefix',scratch,join(scratch,pack.filename)]);
+    assert.equal(npm(['exec','--','harcat','--version']).trim(),manifest.version);
 });
 after(() => rmSync(scratch,{recursive:true,force:true}));
 
@@ -35,7 +37,7 @@ function json(command,path,input) {
 }
 
 test('installed CLI prints usage and version and accepts standard HAR and Reqable IDs', () => {
-    assert.match(run(['--help']),/summary\|list\|issues/);
+    assert.match(run(['--help']),/harcat .*summary\|list\|issues/);
     assert.equal(run(['--version']).trim(),manifest.version);
     const plain = join(root,'test/fixtures/example.har');
     const summary = json('summary',plain);

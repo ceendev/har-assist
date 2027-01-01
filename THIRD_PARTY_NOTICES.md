@@ -1,6 +1,6 @@
 # Third-party notices
 
-Har Assist bundles [CodeMirror 6](https://codemirror.net/), its selected language
+Harcat bundles [CodeMirror 6](https://codemirror.net/), its selected language
 packages and supporting libraries (including Lezer, style-mod, crelt and
 w3c-keyname) into `dist/webview/components.bundle.js`. Their license files and package
 metadata identifying versions and authors are retained under `node_modules/`.

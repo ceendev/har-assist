@@ -1,8 +1,8 @@
 # HAR Audit 1.0 文件规范
 
-本规范说明如何在 HAR 1.2 文件中保存审计输入、脚本、请求审计和文件报告。生产者可以在标准 HAR 或 Reqable 导出的抓包上添加扩展。审计数据由生成工具写入，Har Assist 负责展示和复核。
+本规范说明如何在 HAR 1.2 文件中保存审计输入、脚本、请求审计和文件报告。生产者可以在标准 HAR 或 Reqable 导出的抓包上添加扩展。审计数据由生成工具写入，Harcat 负责展示和复核。
 
-[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-1.0.har) · [实现记录](https://github.com/ceendev/har-assist/issues/1) · [在 Har Assist 中复核](README.md#在-har-assist-中复核)
+[完整 HAR 样例](docs/examples/har-audit-1.0.har) · [下载原始 JSON](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/examples/har-audit-1.0.har) · [实现记录](https://github.com/ceendev/har-assist/issues/1) · [在 Harcat 中复核](README.md#在-harcat-中复核)
 
 样例使用合成数据。下文的字段路径从 `log` 或单条 `request` 开始，报告中的 `pointer` 统一以 `request` 为根。
 
@@ -69,7 +69,7 @@ interface RequestAudit {
 
 ### 请求体与 multipart 表单
 
-Har Assist 优先读取非空的 `postData.params`。对于只有 `text` 的 `multipart/form-data` 表单，先检查 `postData.mimeType` 和请求头 `Content-Type` 中的 `boundary`。两处都省略分隔符时，尝试从首行识别并验证整份表单。分隔符冲突、正文截断或分段无法识别时，保留整段正文，审计表按 `$body` 展示，避免列出不完整的字段。
+Harcat 优先读取非空的 `postData.params`。对于只有 `text` 的 `multipart/form-data` 表单，先检查 `postData.mimeType` 和请求头 `Content-Type` 中的 `boundary`。两处都省略分隔符时，尝试从首行识别并验证整份表单。分隔符冲突、正文截断或分段无法识别时，保留整段正文，审计表按 `$body` 展示，避免列出不完整的字段。
 
 拆分后的表单保留字段顺序、重名项和空值。上传文件的字段值取文件名，文件内容仍保留在原始正文中。
 
@@ -147,7 +147,7 @@ Har Assist 优先读取非空的 `postData.params`。对于只有 `text` 的 `mu
 
 ### 审计缺失和未审计
 
-存在 `log._audit` 时，Har Assist 根据采集到的主机、每段路径、查询参数、请求头和请求体字段检查覆盖情况。实际字段没有对应的审计信息时，查看器将其列为「审计缺失」。明确标注 `status: "unaudited"` 的节点才有「未审计」结论。
+存在 `log._audit` 时，Harcat 根据采集到的主机、每段路径、查询参数、请求头和请求体字段检查覆盖情况。实际字段没有对应的审计信息时，查看器将其列为「审计缺失」。明确标注 `status: "unaudited"` 的节点才有「未审计」结论。
 
 - 没有文件报告时，仍可读取局部审计，不计算缺失。
 - 纯分组按子项检查，审计额外解析的子字段不增加缺失数。
@@ -249,9 +249,9 @@ interface ReportAudit {
 
 **安全边界**　审计片段只在用户主动交互时执行代码。渲染环境须隔离样式和脚本，禁止访问宿主文件、网络、VS Code API 或修改原始数据。无法隔离时仅展示安全的静态内容。分享前检查整个文件，包括输入快照、原始报文和脚本，避免携带凭据或个人信息。
 
-### Har Assist 的片段运行环境
+### Harcat 的片段运行环境
 
-以下说明 Har Assist 的实现范围。其他生产者可直接用上面的示例验证兼容性。
+以下说明 Harcat 的实现范围。其他生产者可直接用上面的示例验证兼容性。
 
 - 支持常见文本标签、列表、表格、`details`、按钮、输入框、下拉框及 `output`。局部 `<style>` 和内联样式支持简单选择器、颜色、字体、边框、间距和对齐。片段内的脚本标签、自动加载事件、外部资源、导航和文件选择控件会被过滤。模板只做属性和数组下标读取，插值结果按文本处理。
 - 用户实际点击或编辑控件时，`onclick`、`oninput`、`onchange` 的代码在独立的 QuickJS 环境中运行。支持普通函数、Promise 与 `await`。可用 `this`、`event.target`、`nextElementSibling`、`previousElementSibling`、`document.getElementById` 和简单的 `document.querySelector`（标签、`#id`、`.class`）读写当前片段。可写回 `textContent`、`innerText`、表单值 `value` 和勾选状态 `checked`。

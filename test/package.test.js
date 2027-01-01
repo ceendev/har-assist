@@ -7,9 +7,9 @@ const { promisify } = require('node:util');
 const { test } = require('node:test');
 const run = promisify(execFile);
 const root = path.resolve(__dirname, '..');
+const vsix = path.resolve(process.env.HARCAT_VSIX || process.env.HAR_ASSIST_VSIX || path.join(root, 'harcat.vsix'));
 
 test('the actual VSIX stays lean and its isolated body viewers remain functional', async t => {
-	const vsix = path.resolve(process.env.HAR_ASSIST_VSIX || path.join(root, 'har-assist.vsix'));
 	assert.ok(fs.existsSync(vsix), 'Build the VSIX first with npm run package');
 	const compressed = fs.statSync(vsix).size;
 	assert.ok(compressed < 1024 * 1024, 'VSIX exceeds the 1 MiB compressed size budget');
@@ -19,7 +19,7 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	for (const name of files) {
 		assert.ok(!name.startsWith('/') && !name.includes('\\') && !name.split('/').includes('..'), 'Unsafe archive path: ' + name);
 	}
-	const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'har-assist-vsix-test-'));
+	const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'harcat-vsix-test-'));
 	t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
 	await run('unzip', ['-q', vsix, '-d', temp]);
 	const extensionRoot = path.join(temp, 'extension');
@@ -71,6 +71,13 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 		assert.ok(fs.existsSync(path.join(extensionRoot, file)), 'Missing runtime asset or license: ' + file);
 	}
 	const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+	assert.equal(manifest.publisher + '.' + manifest.name, 'suminwell.harcat');
+	assert.equal(manifest.displayName, 'Harcat');
+	assert.equal(manifest.contributes.customEditors[0].viewType, 'harcat.editor');
+	assert.equal(manifest.contributes.commands[0].command, 'harcat.open');
+	const metadata = fs.readFileSync(path.join(temp, 'extension.vsixmanifest'), 'utf8');
+	assert.match(metadata, /<Identity\b(?=[^>]*\bId="harcat")(?=[^>]*\bPublisher="suminwell")/);
+	assert.match(metadata, /<DisplayName>Harcat<\/DisplayName>/);
 	assert.equal(manifest.version, require('../package.json').version);
 	assert.equal(manifest.main, './dist/extension.js');
 	assert.ok(fs.existsSync(path.join(extensionRoot, manifest.icon)), 'Missing Marketplace icon');
@@ -99,11 +106,14 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 });
 
 test('Marketplace README links to both protocols and the published 2.0 producer examples', async () => {
-	const vsix = path.resolve(process.env.HAR_ASSIST_VSIX || path.join(root, 'har-assist.vsix'));
 	const { stdout: readme } = await run('unzip', ['-p', vsix, 'extension/readme.md']);
-	for (const file of ['AUDITHAR2.0.md', 'AUDITHAR.md', 'docs/examples/har-audit-2.0.d.ts',
+	assert.ok(readme.includes('https://marketplace.visualstudio.com/items?itemName=suminwell.harcat'));
+	assert.ok(readme.includes('https://www.npmjs.com/package/@suminwell/harcat'));
+	assert.ok(!readme.includes('npm install -g harcat'));
+	const repository = require('../package.json').repository.url;
+	for (const file of ['AUDITHAR2.0.md', 'AUDITHAR.md', 'THIRD_PARTY_NOTICES.md', 'src/cli/README.md', 'docs/examples/har-audit-2.0.d.ts',
 		'docs/examples/har-audit-2.0.example.har', 'docs/examples/har-audit-2.0.context-only.har']) {
 		assert.ok(fs.existsSync(path.join(root, file)), 'Missing repository file ' + file);
-		assert.ok(readme.includes('https://github.com/ceendev/har-assist/blob/HEAD/' + file + ')'), 'Unlinked ' + file);
+		assert.ok(readme.includes(repository + '/blob/HEAD/' + file + ')'), 'Unlinked ' + file);
 	}
 });

@@ -964,14 +964,15 @@ test('the HAR tab label is preferred over the basename and other open tabs', asy
     const host = createHost();
     const uri = {toString:()=>'https://har.test/fixture.har'};
     host.window.tabGroups = {all:[{tabs:[
-        {label:'Other',input:{viewType:'har-assist.editor',uri:{toString:()=>'https://har.test/other.har'}}},
+        {label:'Other',input:{viewType:'harcat.editor',uri:{toString:()=>'https://har.test/other.har'}}},
         {label:'Text',input:{uri}},
-        {label:'支付流程 · Android',input:{viewType:'har-assist.editor',uri}}
+        {label:'支付流程 · Android',input:{viewType:'harcat.editor',uri}}
     ]}]};
     for (const panel of ['context','audit']) {
         await host.main.webview.handler({action:'openAuditPanel',panel,auditLog:JSON.stringify(sample())});
     }
     assert.deepEqual(host.panels.slice(1).map(p=>p.title),['支付流程 · Android - [上下文]','支付流程 · Android - [审计]']);
+    assert.deepEqual(host.panels.slice(1).map(p=>p.type),['harcat.context','harcat.audit']);
 });
 
 test('single file features open directly, with no unused sub-tabs, and partial or unknown reports cannot break HAR browsing', async t => {

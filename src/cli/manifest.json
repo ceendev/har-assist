@@ -1,7 +1,7 @@
 {
-  "name": "har-assist",
-  "version": "0.2.0",
-  "description": "Inspect HTTP Archive files and read HAR Audit 1.0 and 2.0 reports from the command line.",
+  "name": "@suminwell/harcat",
+  "version": "0.2.1",
+  "description": "Harcat CLI for reading HTTP Archive files, listing requests and inspecting HAR Audit 1.0 and 2.0 results.",
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/ceendev/har-assist",
   "repository": {
@@ -16,7 +16,7 @@
     "node": ">=22"
   },
   "bin": {
-    "har-assist": "bin/har-assist.js"
+    "harcat": "bin/harcat.js"
   },
-  "files": ["bin/har-assist.js", "licenses", "src", "scripts/build-cli.mjs"]
+  "files": ["bin/harcat.js", "licenses", "src", "scripts/build-cli.mjs"]
 }
