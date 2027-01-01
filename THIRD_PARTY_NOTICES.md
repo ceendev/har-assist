@@ -14,7 +14,7 @@ see `node_modules/@vscode/codicons/LICENSE` and `LICENSE-CODE`.
 The following MIT-licensed components also retain their attribution here:
 
 - [jQuery 3.3.1](https://jquery.com/), (c) JS Foundation and other contributors.
-  The original notice remains in `resources/vendor/jquery.min.js`.
+  The original notice remains in `assets/vendor/jquery.min.js`.
 - [lossless-json](https://github.com/josdejong/lossless-json), copyright (c)
   2016-2026 Jos de Jong. Its license is included under `node_modules/lossless-json`.
 - [quickjs-emscripten 0.32.0](https://github.com/justjake/quickjs-emscripten),

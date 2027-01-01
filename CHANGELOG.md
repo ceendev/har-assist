@@ -2,6 +2,14 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.45
+
+- Link the README to the standalone HAR Audit 1.0 specification in
+  `AUDITHAR.md`. The file format stays the same.
+- Move the icons and bundled jQuery to `assets/`. The Marketplace listing
+  and README now use `assets/icon.png`. The full-size `icon-master.png`
+  stays in the source repository. Icon provenance is now in `PUBLISHING.md`.
+
 ## 0.1.44
 
 - Read multipart form fields from captured text when the HAR omits form

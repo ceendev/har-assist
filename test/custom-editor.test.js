@@ -6,7 +6,6 @@ const path = require('path');
 const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
 const customEditors = manifest.contributes && manifest.contributes.customEditors;
 const readme = fs.readFileSync(path.resolve(__dirname, '..', 'README.md'), 'utf8');
-const icon = fs.readFileSync(path.resolve(__dirname, '..', 'resources', 'har-assist-icon.png'));
 
 assert.strictEqual(`${manifest.publisher}.${manifest.name}`, 'yeceen.har-assist');
 assert.strictEqual(manifest.displayName, 'Har Assist');
@@ -15,7 +14,11 @@ assert.strictEqual(
 	'A visual HAR assistant for VS Code with automatic file opening, fast request filtering, resizable tables, and split request/response inspection.'
 );
 assert.strictEqual(manifest.repository.url, 'https://github.com/ceendev/har-assist');
-assert.strictEqual(manifest.icon, 'resources/har-assist-icon.png');
+assert.strictEqual(manifest.icon, 'assets/icon.png');
+const icon = fs.readFileSync(path.resolve(__dirname, '..', manifest.icon));
+assert.ok(readme.includes(`src="${manifest.icon}"`), 'README must reference the Marketplace icon');
+assert.ok(readme.includes('](AUDITHAR.md)') && fs.existsSync(path.resolve(__dirname, '..', 'AUDITHAR.md')),
+	'README must link to the HAR Audit specification');
 assert.ok(
 	readme.includes('not affiliated with, endorsed by, or published by Matt Foulks'),
 	'the Marketplace README must state the independent publisher relationship prominently'
@@ -134,6 +137,7 @@ assert.strictEqual(panel.webview.options.localResourceRoots.length, 2);
 assert.strictEqual(panel.webview.options.localResourceRoots[1].scheme, 'file');
 assert.strictEqual(panel.webview.options.localResourceRoots[1].fsPath, '/workspace');
 assert.ok(panel.webview.html.includes('webview:file:///workspace/large.har'));
+assert.ok(panel.webview.html.includes('webview:file:///extension/assets/vendor/jquery.min.js'));
 
 (async function testCopyRequestURLMessage() {
 	assert.strictEqual(typeof panel.webview.messageHandler, 'function');

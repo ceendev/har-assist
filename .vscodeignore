@@ -6,10 +6,9 @@
 !README.md
 !CHANGELOG.md
 !LICENSE.md
-!ARTWORK-PROVENANCE.md
 !THIRD_PARTY_NOTICES.md
-!resources/har-assist-icon.png
-!resources/vendor/jquery.min.js
+!assets/icon.png
+!assets/vendor/jquery.min.js
 !dist/webview/analyzer.html
 !dist/webview/analyzer.js
 !dist/webview/analyzer.css

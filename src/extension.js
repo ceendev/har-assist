@@ -71,7 +71,7 @@ function webviewResources(webview, extensionUri) {
 	return {
 		asset: file => webview.asWebviewUri(webviewFile(extensionUri, file)),
 		codicons: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'node_modules', '@vscode', 'codicons', 'dist', 'codicon.css')),
-		jquery: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'resources', 'vendor', 'jquery.min.js'))
+		jquery: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'assets', 'vendor', 'jquery.min.js'))
 	};
 }
 

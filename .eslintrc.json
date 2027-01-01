@@ -13,7 +13,7 @@
 		},
 		"sourceType": "module"
 	},
-	"ignorePatterns": ["dist/", "resources/vendor/", ".vscode-test/"],
+	"ignorePatterns": ["dist/", "assets/vendor/", ".vscode-test/"],
 	"rules": {
 		"no-const-assign": "warn",
 		"no-this-before-super": "warn",

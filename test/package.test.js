@@ -36,8 +36,8 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 		'dist/webview/request-report.css',
 		'dist/webview/content-viewer.css',
 		'dist/webview/panel.js',
-		'resources/har-assist-icon.png',
-		'resources/vendor/jquery.min.js',
+		'assets/icon.png',
+		'assets/vendor/jquery.min.js',
 		'node_modules/@vscode/codicons/dist/codicon.css',
 		'node_modules/@vscode/codicons/dist/codicon.ttf'
 	]);
@@ -48,7 +48,7 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 		expanded += fs.statSync(file).size;
 		const relative = path.relative(extensionRoot, file).split(path.sep).join('/');
 		assert.ok(!/^(src|test|scripts|docs|\.github)\//.test(relative), 'Development files leaked into VSIX: ' + relative);
-		if (/^(dist|resources)\//.test(relative)) {
+		if (/^(dist|assets)\//.test(relative)) {
 			assert.ok(bundledAssets.has(relative), 'Unexpected runtime asset: ' + relative);
 		}
 		if (relative.startsWith('node_modules/')) {
