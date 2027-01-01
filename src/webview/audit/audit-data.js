@@ -1,16 +1,15 @@
 // Audit nodes keep their original HAR array position, even if a name and value repeat.
-const { parse, stringify, isSafeNumber, isLosslessNumber, LosslessNumber, isNumber } = require('lossless-json');
+const { stringify, isNumber } = require('lossless-json');
+const { own, record, parseExact } = require('./audit-json');
+const { declaration, readEntry } = require('./audit-v2');
+const { displayIds } = require('./request-ids');
 const { alignObserved, alignResponse, pathRows } = require('./audit-observed');
 const { formParams } = require('../viewer/form-params');
-const record = value => value && typeof value === 'object' && !Array.isArray(value) && !isLosslessNumber(value);
 function parseAuditJSON(text) {
     // Keep the native parser for ordinary captures. Retain only numbers that
     // would lose digits as a special value, including nested context data.
-    if (!/"_(?:context|script|audit)"\s*:/.test(text)) return JSON.parse(text);
-    return parse(text, null, {
-        parseNumber: raw => isSafeNumber(raw) ? Number(raw) : new LosslessNumber(raw),
-        onDuplicateKey: ({newValue}) => newValue
-    });
+    if (!/"_(?:context|script|audit)"\s*:|AUDITHAR|"_id"\s*:\s*\d{16}/.test(text)) return JSON.parse(text);
+    return parseExact(text);
 }
 // A capture can be valid JSON even if its optional extension exceeds the
 // parser's recursion limit. Keep the HAR browser available in that case.
@@ -30,7 +29,6 @@ function readCapture(text) {
     }
 }
 const list = value => Array.isArray(value) ? value : [];
-const own = (obj, key) => obj != null && Object.prototype.hasOwnProperty.call(obj, key);
 const statusText = {
     passed: '通过', failed: '未通过', unaudited: '未审计', unauditable: '无法审计', error: '审计异常'
 };
@@ -55,10 +53,11 @@ function field(audit, pointer, name, value) {
 function fields(array, base) {
     return list(array).flatMap((a, i) => record(a) ? [field(a, base + '/' + i)] : []);
 }
-function pairs(array, base) {
-    if (!list(array).some(p => record(p?._audit))) return [];
-    return array.map((p, i) => field(record(p?._audit) ? p._audit : undefined,
-        base + '/' + i + '/_audit', p?.name, p?.value));
+function pairs(array, base, decoded) {
+    const audits = decoded || list(array).map(p => record(p?._audit) ? p._audit : undefined);
+    if (!audits.some(Boolean)) return [];
+    const suffix = decoded ? '/comment' : '/_audit';
+    return audits.map((audit, i) => field(audit, base + '/' + i + suffix, array[i]?.name, array[i]?.value));
 }
 // Keep one node per producer pointer so matching a captured child also updates
 // its origin in the two reports. Never put presentation state on the HAR.
@@ -96,20 +95,20 @@ function groupsFor({response}, result) {
         response: content
     };
 }
-function producerGroups(entry) {
+function producerGroups(result, decoded) {
+    const { entry, audit:ra } = result;
     const { request } = entry;
-    const ra = request._audit;
     const group = (key, fallback) => {
         const a = ra?.url?.[key];
-        return record(a) ? [field(a, '/_audit/url/' + key, nonempty(a.name) ? a.name : fallback)] : [];
+        return record(a) ? [field(a, (decoded ? '/comment/url/' : '/_audit/url/') + key, nonempty(a.name) ? a.name : fallback)] : [];
     };
     return {
         requestHost: group('host', '主机'),
         requestPath: group('path', '路径'),
-        'obj.request.queryString': pairs(request.queryString, '/queryString'),
-        'obj.request.headers': pairs(request.headers, '/headers'),
-        request: fields(ra?.postData, '/_audit/postData'),
-        ...groupsFor(entry)
+        'obj.request.queryString': pairs(request.queryString, '/queryString', decoded?.queryString),
+        'obj.request.headers': pairs(request.headers, '/headers', decoded?.headers),
+        request: fields(result.postFields, result.postBase),
+        ...(decoded ? {} : groupsFor(entry))
     };
 }
 
@@ -118,10 +117,9 @@ const nonempty = value => typeof value === 'string' && value.trim() !== '';
 const countKey = status => status === 'error' ? 'errors' : status;
 const counts = () => ({ passed: 0, failed: 0, unaudited: 0, unauditable: 0, errors: 0 });
 const richFields = ['description', 'inputs', 'algorithm', 'information'];
-function namedValues(file, key, valueKey) {
+function namedValues(file, items, key, valueKey) {
     const values = Object.create(null);
-    if (!own(file.log, key)) return values;
-    const items = file.log[key];
+    if (items === undefined) return values;
     if (!Array.isArray(items)) file.warnings.push(key + ' 应为数组');
     const seen = new Set();
     list(items).forEach((item, i) => {
@@ -153,20 +151,15 @@ function validateArray(obj, key, path, warn) {
     if (!Array.isArray(obj[key])) { warn(path + '/' + key + ' 应为数组'); return; }
     obj[key].forEach((a, i) => { if (!record(a)) warn(path + '/' + key + '/' + i + ' 应为对象'); });
 }
+function validateURL(ra, path, warn) {
+    if (own(ra,'url') && !record(ra.url)) warn(path + '/url 应为对象');
+    for (const key of ['host','path']) {
+        if (own(ra.url, key) && !record(ra.url[key])) warn(path + '/url/' + key + ' 应为对象');
+    }
+}
 
-function inspectRequest(file, entry, index) {
-    const req = entry.request;
-    if (!req || (!own(file.log,'_audit') && !own(req, '_audit') && ![req.headers, req.queryString].some(items =>
-        list(items).some(p => own(p, '_audit'))))) return;
-    const ra = req._audit;
-    const result = { index, entry, counts: counts(), issues: [], missing: [], fields: new Map(), warnings: [] };
-    result.formParams = formParams(req);
-    result.platform = nonempty(ra?.platform) ? ra.platform.trim() : '';
-    result.platformVersion = result.platform && nonempty(ra.platformVersion) ? ra.platformVersion.trim() : '';
-    const warn = message => {
-        result.warnings.push(message);
-        file.warnings.push('entries[' + index + '] ' + message);
-    };
+function validateLegacyRequest(file, result, warn) {
+    const { entry:{request:req}, audit:ra } = result;
     if (own(req, '_audit')) {
         const before = result.warnings.length;
         validateNode(ra, '/_audit', warn);
@@ -179,14 +172,7 @@ function inspectRequest(file, entry, index) {
                 warn('请求审计 ID 重复，无法关联 ' + ra.id);
             } else file.ids.set(ra.id, result);
             if (!nonempty(ra.name)) warn('缺少请求审计名称');
-            if (validStatus(ra.status)) {
-                file.requestCounts[countKey(ra.status)]++;
-                if (ra.status !== 'passed') result.issues.push({ status:ra.status, entry });
-            }
-            if (own(ra,'url') && !record(ra.url)) warn('/_audit/url 应为对象');
-            for (const key of ['host','path']) {
-                if (own(ra.url, key) && !record(ra.url[key])) warn('/_audit/url/' + key + ' 应为对象');
-            }
+            validateURL(ra,'/_audit',warn);
             validateArray(ra, 'postData', '/_audit', warn);
             if (result.warnings.length > before) file.invalid.add(ra);
         }
@@ -196,32 +182,94 @@ function inspectRequest(file, entry, index) {
             if (own(item, '_audit') && !record(item._audit)) warn('/' + key + '/' + i + '/_audit 应为对象');
         });
     }
-    const groups = producerGroups(entry);
-    result.groups = groups;
-    // Build pointers from the original positions. Only these canonical pointers
-    // can be valid in 1.0, so references cannot traverse arbitrary JSON keys.
+}
+
+function requestWarning(file, result, message) {
+    result.warnings.push(message);
+    file.warnings.push('entries[' + result.index + '] ' + message);
+}
+
+function* requestFields(groups) {
+    // Form parameters are an alternate view of the same request body.
     const stack = [groups.requestHost, groups.requestPath, groups['obj.request.queryString'],
         groups['obj.request.headers'], groups.request].flat().reverse();
     while (stack.length) {
         const node = stack.pop();
+        if (node.audit) yield node;
+        const children = auditChildren(node);
+        for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    }
+}
+
+function inspectRequest(file, entry, index) {
+    const req = entry.request;
+    if (!req || (!file.hasReport && !own(req, '_audit') && ![req.headers, req.queryString].some(items =>
+        list(items).some(p => own(p, '_audit'))))) return;
+    const result = { index, entry, counts: counts(), issues: [], missing: [], fields: new Map(), warnings: [] };
+    result.formParams = formParams(req);
+    const warn = message => requestWarning(file, result, message);
+    const decoded = file.v2 ? readEntry(entry, warn) : undefined;
+    const ra = decoded ? decoded.audit : req._audit;
+    const metadata = decoded ? decoded.metadata : ra;
+    result.metadata = decoded?.metadata;
+    result.audit = ra;
+    result.name = metadata?.name;
+    result.platform = nonempty(metadata?.platform) ? metadata.platform.trim() : '';
+    result.platformVersion = result.platform && nonempty(metadata.platformVersion) ? metadata.platformVersion.trim() : '';
+    result.postFields = decoded ? decoded.post?.fields : ra?.postData;
+    result.postBase = decoded ? '/postData/comment/fields' : '/_audit/postData';
+    if (decoded) {
+        result.comments = { entry:metadata?.comment, request:ra?.comment, extra:[] };
+        if (nonempty(decoded.post?.comment)) {
+            result.comments.extra.push({title:'请求体备注', text:decoded.post.comment});
+        }
+        if (ra) {
+            const before = result.warnings.length;
+            validateNode(ra,'/comment',warn);
+            if (result.warnings.length > before) file.invalid.add(ra);
+            validateURL(ra,'/comment',warn);
+        }
+        validateArray(decoded.post, 'fields', '/postData/comment', warn);
+    } else validateLegacyRequest(file, result, warn);
+    if (validStatus(ra?.status)) {
+        file.requestCounts[countKey(ra.status)]++;
+        if (ra.status !== 'passed') result.issues.push({ status:ra.status, entry, index });
+    }
+    const groups = producerGroups(result, decoded);
+    result.groups = groups;
+    // Capture all producer locations before joining the raw field tree.
+    for (const node of requestFields(groups)) {
         const { audit, pointer } = node;
-        if (!audit) continue;
         result.fields.set(pointer, node);
         const before = result.warnings.length;
         validateNode(audit, pointer, warn);
         validateArray(audit, 'children', pointer, warn);
         if (result.warnings.length > before) file.invalid.add(audit);
-        const status = audit.status;
+        if (decoded && (file.invalid.has(audit) || !hasAnnotation(audit))) node.uncovered = true;
+    }
+    alignObserved(result, file.hasReport);
+
+    // Keep independent findings even if their raw data was not captured.
+    // Only suppress a 2.0 fallback matched to the very same recorded field.
+    let provided = decoded ? validStatus(ra?.status) : record(ra);
+    for (const node of result.fields.values()) {
+        if (node.uncovered || (decoded && node.shadowed)) continue;
+        provided = true;
+        const { status } = node.audit;
         if (validStatus(status)) {
             result.counts[countKey(status)]++;
             file.summary[countKey(status)]++;
-            if (status !== 'passed') result.issues.push({ status, entry, node, pointer });
+            if (status !== 'passed') result.issues.push({ status, entry, index, node, pointer:node.pointer });
         }
-        const children = childFields(node);
-        for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
-    result.provided = !!(record(ra) || result.fields.size);
-    if (result.provided || own(file.log,'_audit')) return result;
+    result.provided = provided;
+    if (result.provided || file.hasReport) return result;
+}
+
+// A matching name or preserved note alone supplies no audit evidence.
+function hasAnnotation(audit) {
+    return own(audit,'status') || own(audit,'expected') || list(audit.children).some(record) ||
+        nonempty(audit.ownership) || richFields.some(key => nonempty(audit[key]));
 }
 
 // Use the same validated field map as the Inspector. Pair indices distinguish
@@ -231,13 +279,13 @@ function fieldLocation(request, node) {
     const parts = node.pointer.split('/children/');
     let pointer = parts[0];
     const first = request.fields.get(pointer);
-    const pair = /^\/(headers|queryString)\/(\d+)\/_audit$/.exec(pointer);
+    const pair = /^\/(headers|queryString)\/(\d+)\/(?:_audit|comment)$/.exec(pointer);
     let source = 'body', location = '请求体', name = display(first.name);
     if (pair) {
         const index = '[' + pair[2] + ']';
         source = pair[1] + index;
         location = (pair[1] === 'headers' ? '请求头 ' : '参数 ') + index;
-    } else if (pointer.startsWith('/_audit/url/')) {
+    } else if (pointer.startsWith('/_audit/url/') || pointer.startsWith('/comment/url/')) {
         source = 'url';
         location = 'URL';
         name = pointer.split('/').pop();
@@ -300,27 +348,58 @@ function checkReport(file, report) {
     if (file.warnings.length > before) file.invalid.add(report);
 }
 
+function inspectDeclaration(file) {
+    const report = file.report;
+    const warn = message => file.warnings.push(message);
+    const before = file.warnings.length;
+    validateNode(report, 'log.comment', warn);
+    if (file.warnings.length > before) file.invalid.add(report);
+    validateArray(report,'errors','log.comment',warn);
+    list(report.errors).forEach((item,i) => {
+        if (!record(item)) return;
+        if (!nonempty(item.information)) {
+            warn('log.comment/errors/' + i + ' 缺少异常详情');
+            return;
+        }
+        file.issues.push({status:'error', fileLevel:true, item});
+    });
+}
+
 function inspectLog(log) {
-    const report = log._audit;
+    const audit = declaration(log);
+    const report = audit || log._audit;
     const file = {
         log, warnings: [], requests: [], issues: [], missing: [], ids: new Map(), invalid: new WeakSet(), requestCounts: counts(),
         summary: { requests: log.entries.length, ...counts() },
-        supported: !own(report, 'version') || report.version === '1.0'
+        report, v2: !!audit, hasReport: !!audit || own(log, '_audit'),
+        supported: !!audit || !own(report, 'version') || report.version === '1.0'
     };
-    file.context = namedValues(file, '_context', 'value');
-    file.scripts = namedValues(file, '_script', 'source');
+    file.contextItems = audit ? audit.context : log._context;
+    file.scriptItems = audit ? audit.scripts : log._script;
+    file.context = namedValues(file, file.contextItems, audit ? 'context' : '_context', 'value');
+    file.scripts = namedValues(file, file.scriptItems, audit ? 'scripts' : '_script', 'source');
     file.inputsValid = file.warnings.length === 0;
+    if (file.supported) file.requests = log.entries.map((entry, i) => inspectRequest(file, entry, i));
+    file.displayIds = displayIds(log.entries, file.requests, (r, message) => requestWarning(file, r, message));
     if (!file.supported) {
         file.warnings.push('不支持的审计版本 ' + display(report.version) + '，仅展示原始信息');
         return file;
     }
-    file.requests = log.entries.map((entry, i) => inspectRequest(file, entry, i));
-    if (record(report)) checkReport(file, report);
+    if (audit) inspectDeclaration(file);
+    else if (record(report)) checkReport(file, report);
     else if (own(log, '_audit')) file.warnings.push('log._audit 应为对象');
     // Only producer conclusions participate in protocol and pointer validation.
     for (const request of file.requests) {
         if (!request) continue;
-        alignObserved(request, own(log, '_audit'));
+        request.displayId = file.displayIds[request.index];
+        if (audit) {
+            for (const issue of request.issues) file.issues.push(issue);
+            for (const node of request.fields.values()) {
+                if (!nonempty(node.audit.comment)) continue;
+                const {location,name} = fieldLocation(request,node);
+                request.comments.extra.push({title:location + ' · ' + name, text:node.audit.comment});
+            }
+        }
         for (const issue of request.missing) file.missing.push(issue);
     }
     return file;

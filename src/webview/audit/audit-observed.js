@@ -66,7 +66,7 @@ function keyPart(name) {
 function observe(result, node, location, coverage) {
     node.location = location;
     if (node.derived) node.derived = false;
-    if (coverage && !node.children?.length && (!node.audit || !Object.keys(node.audit).length)) {
+    if (coverage && !node.children?.length && (node.uncovered || !node.audit || !Object.keys(node.audit).length)) {
         node.missing = true;
         result.missing.push({status:'missing', entry:result.entry, index:result.index, node});
     }
@@ -105,8 +105,11 @@ function matchBody(result, rows, audits, base, parent, coverage, {array, indexed
         const duplicate = counts.get(name) > 1;
         const index = positions.get(name) || 0;
         positions.set(name,index + 1);
-        const direct = takeCandidate(byName.get(name) || indexed?.(name),value,duplicate);
-        const wrapped = takeCandidate(fallback?.get(name),value,duplicate);
+        let direct = takeCandidate(byName.get(name) || indexed?.(name),value,duplicate);
+        let wrapped = takeCandidate(fallback?.get(name),value,duplicate);
+        // An annotation containing only an original note must not mask the
+        // fallback verdict. Keep its location for the remarks panel.
+        if (direct?.uncovered && wrapped && !wrapped.uncovered) [direct,wrapped] = [wrapped,direct];
         const node = direct || wrapped || {};
         const path = parent + (array ? name : keyPart(name)) + (duplicate ? '[' + index + ']' : '');
         // A writer may label array items "items[0]" at the parent level.
@@ -130,6 +133,7 @@ function matchBody(result, rows, audits, base, parent, coverage, {array, indexed
         // Two pointers can refer to the same recorded field. Keep both valid
         // for reports but show the direct annotation only once in the tree.
         if (direct && wrapped) {
+            wrapped.shadowed = true;
             wrapped.value = value;
             if (rawJSON !== undefined) wrapped.rawJSON = rawJSON;
             if (wrapped.audit.children?.length) node.wrapped = wrapped;
@@ -200,9 +204,10 @@ function alignPairs(result, key) {
         const start = url.indexOf('?');
         if (start >= 0) pairs = Array.from(new URLSearchParams(url.slice(start + 1)),([name,value]) => ({name,value}));
     }
+    const annotated = result.groups['obj.request.' + key];
     result.groups['obj.request.' + key] = pairs.flatMap((pair,i) => {
         if (typeof pair?.name !== 'string') return [];
-        const node = result.fields.get('/' + key + '/' + i + '/_audit') || {name:pair.name,value:pair.value};
+        const node = annotated[i] || {name:pair.name,value:pair.value};
         const index = '[' + i + ']';
         const location = (key === 'headers' ? '请求头 ' : '参数 ') + index;
         return [observe(result,node,{path:key + index + keyPart(pair.name),location,name:pair.name},true)];
@@ -245,10 +250,10 @@ function alignObserved(result, coverage) {
         alignPairs(result,'queryString');
         alignPairs(result,'headers');
     }
-    const audits = request._audit?.postData;
+    const audits = result.postFields;
     if (!coverage && !Array.isArray(audits)) return;
     const body = bodyRows(request,result.formParams);
-    result.groups.request = alignBody(result,body,audits,'/_audit/postData',coverage);
+    result.groups.request = alignBody(result,body,audits,result.postBase,coverage);
     if (body.form) result.groups['obj.request.postData.params'] = result.groups.request;
 }
 

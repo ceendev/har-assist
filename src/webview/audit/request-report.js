@@ -27,14 +27,14 @@ function property(parent, title, value, scope) {
 }
 
 function reportHeading(dialog, content, file, result) {
-    const {entry, index, platform, platformVersion} = result;
-    const {method, url, _audit:audit} = entry.request;
+    const {entry, audit, displayId, platform, platformVersion} = result;
+    const {method, url} = entry.request;
     const heading = element('header', 'audit-dialog-header');
     const title = element('h2', '', '请求报告');
     title.id = 'request-report-title';
     dialog.setAttribute('aria-labelledby', title.id);
-    heading.append(icon('report'), title, element('span', 'report-number', '#' + (index + 1)));
-    const name = typeof audit?.name === 'string' && audit.name.trim();
+    heading.append(icon('report'), title, element('span', 'report-number', '#' + displayId));
+    const name = typeof result.name === 'string' && result.name.trim();
     if (name) heading.append(element('strong', 'report-name', name));
     const meta = element('div', 'audit-meta');
     const platformLabel = [platform, platformVersion].filter(Boolean).join(' ');
@@ -55,7 +55,8 @@ function reportHeading(dialog, content, file, result) {
     const properties = element('dl', 'report-properties report-info-details');
     property(properties, 'URL', url);
     if (name) property(properties, '请求名称', name);
-    if (typeof audit?.id === 'string') property(properties, '审计 ID', audit.id);
+    if (!file.v2 && typeof audit?.id === 'string') property(properties, '审计 ID', audit.id);
+    if (file.v2 && audit?.code) property(properties, '错误码', display(audit.code));
     if (platformLabel) property(properties, '平台', platformLabel);
     const scope = {file, entry, audit};
     if (audit?.description) property(properties, '描述', audit.description, scope);
@@ -80,7 +81,7 @@ function reportHeading(dialog, content, file, result) {
 
 function issueDetails(parent, file, issue, data) {
     const {node, entry, pointer} = issue;
-    const audit = node ? node.audit : entry.request._audit;
+    const audit = node ? node.audit : file.requests[issue.index]?.audit;
     const scope = {file, entry, node, audit};
     if (node) {
         const values = element('dl', 'todo-comparison');
@@ -89,6 +90,7 @@ function issueDetails(parent, file, issue, data) {
         parent.append(values);
     }
     const details = element('dl', 'report-properties');
+    if (file.v2 && audit?.code) property(details, '错误码', display(audit.code));
     for (const [key,title] of [['information','补充信息'], ['description','描述'], ['inputs','输入'], ['algorithm','算法']]) {
         if ((!node && key !== 'information') || !audit?.[key]) continue;
         property(details, title, audit[key], scope);
@@ -109,6 +111,8 @@ function todoRow(file, result, issue, index, columns) {
         if (own(node.audit, 'expected')) data.expected = displayValue(node.audit.expected);
         if (node.audit?.ownership) data.owner = display(node.audit.ownership);
     }
+    const code = (node ? node.audit : result.audit)?.code;
+    if (file.v2 && typeof code === 'string') data.code = code;
     const body = element('tbody', 'audit-issue');
     body.dataset.status = status;
     const row = body.insertRow();
@@ -179,10 +183,11 @@ function todoList(file, result) {
     }
     if (issues.length === 1 && !issues[0].node) {
         const {entry, status} = issues[0];
-        const audit = entry.request._audit;
+        const audit = result.audit;
         const card = element('article', 'audit-issue todo-request');
         const header = element('header');
         header.append(element('strong', '', '整条请求'), verdict(status));
+        if (file.v2 && audit.code) header.append(element('code', '', display(audit.code)));
         card.append(header);
         appendRich(card, audit.information, {file, entry, audit});
         section.append(card);

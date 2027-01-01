@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { record, display, stringify, own } = require('./audit-data');
+const { record, display, stringify } = require('./audit-data');
 const { element } = require('../dom');
 const { icon, button, appendRich, warnings, original, sourceView } = require('./audit-ui');
 const { fileReport } = require('./audit-report');
@@ -11,7 +11,7 @@ function prepareReports(file, host) {
     for (const control of document.querySelectorAll('[data-audit-panel]')) {
         const panel = control.dataset.auditPanel;
         control.disabled = !!file.unavailable;
-        control.hidden = panel === 'context' ? !own(file.log, '_context') : !(own(file.log, '_script') || own(file.log, '_audit'));
+        control.hidden = panel === 'context' ? file.contextItems === undefined : !file.hasReport && file.scriptItems === undefined;
         control.onclick = () => host.postMessage({action: 'openAuditPanel', panel, auditLog: stringify(file.log)});
     }
     document.querySelector('.audit-alert')?.remove();
@@ -41,7 +41,7 @@ function reportCell(file, index) {
         openReport(file, result);
     });
     control.title = '查看请求报告 · ' + count + ' 项待办';
-    control.setAttribute('aria-label', '第 ' + (index + 1) + ' 条请求报告，' + count + ' 项待办');
+    control.setAttribute('aria-label', '请求 #' + result.displayId + ' 的报告，' + count + ' 项待办');
     control.setAttribute('aria-haspopup', 'dialog');
     control.addEventListener('dblclick', event => event.stopPropagation());
     cell.append(control);
@@ -52,8 +52,9 @@ function reportCell(file, index) {
 function contextPanel(file) {
     const root = element('section', 'audit-context');
     root.append(element('h2', '', '上下文'));
-    warnings(root, file.warnings.filter(w => w.startsWith('_context')));
-    const data = file.log._context;
+    const notes = file.warnings.filter(w => w.startsWith(file.v2 ? 'context' : '_context'));
+    warnings(root, notes);
+    const data = file.contextItems;
     if (!Array.isArray(data) || !data.length) root.append(element('p', 'audit-muted', '没有可展示的上下文'));
     const stack = Array.isArray(data) ? data.map((item,i) => ({
         parent:root, key:typeof item?.name === 'string' ? item.name : '[' + i + ']', value:item?.value
@@ -79,7 +80,7 @@ function contextPanel(file) {
             parent.append(row);
         }
     }
-    if (file.warnings.some(w => w.startsWith('_context'))) original(root, data, '原始上下文');
+    if (notes.length) original(root, data, '原始上下文');
     return root;
 }
 
@@ -160,9 +161,9 @@ function scriptSource(parent, text) {
 
 function scriptPanel(file) {
     const root = element('section', 'audit-scripts');
-    const notes = file.warnings.filter(w => !file.supported || w.startsWith('_script'));
+    const notes = file.warnings.filter(w => !file.supported || w.startsWith(file.v2 ? 'scripts' : '_script'));
     warnings(root, notes);
-    const scripts = file.log._script;
+    const scripts = file.scriptItems;
     const pages = [];
     if (Array.isArray(scripts)) scripts.forEach((script,index) => {
         if (!record(script)) return;
@@ -184,8 +185,8 @@ function scriptPanel(file) {
 
 function renderPanel(parent, file, kind) {
     if (kind === 'context') { parent.append(contextPanel(file)); return; }
-    const scripts = own(file.log, '_script') && scriptPanel(file);
-    if (!own(file.log, '_audit')) {
+    const scripts = file.scriptItems !== undefined && scriptPanel(file);
+    if (!file.hasReport) {
         if (scripts) parent.append(scripts);
         return;
     }

@@ -23,12 +23,14 @@
     const entry = log.entries[input.entryIndex];
     const request = entry?.request, response = entry?.response;
     const context = Object.create(null), script = Object.create(null);
+    // 2.0 inputs have already been decoded losslessly. Keep log.comment intact.
+    const inputs = input.bindings || {context:log._context, scripts:log._script};
     const names = new Set(input.contextNames);
-    for (const item of Array.isArray(log._context) ? log._context : []) {
+    for (const item of Array.isArray(inputs.context) ? inputs.context : []) {
         if (names.has(item?.name)) context[item.name] = item.value;
     }
     const scriptNames = new Set(input.scriptNames);
-    for (const item of Array.isArray(log._script) ? log._script : []) {
+    for (const item of Array.isArray(inputs.scripts) ? inputs.scripts : []) {
         if (!scriptNames.has(item?.name)) continue;
         let fn;
         Object.defineProperty(script, item.name, {

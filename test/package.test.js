@@ -97,3 +97,13 @@ test('the actual VSIX stays lean and its isolated body viewers remain functional
 	t.diagnostic(stdout.trim());
 	t.diagnostic(`${files.length} files; ${compressed} bytes compressed; ${expanded} bytes expanded`);
 });
+
+test('Marketplace README links to both protocols and the published 2.0 producer examples', async () => {
+	const vsix = path.resolve(process.env.HAR_ASSIST_VSIX || path.join(root, 'har-assist.vsix'));
+	const { stdout: readme } = await run('unzip', ['-p', vsix, 'extension/readme.md']);
+	for (const file of ['AUDITHAR2.0.md', 'AUDITHAR.md', 'docs/examples/har-audit-2.0.d.ts',
+		'docs/examples/har-audit-2.0.example.har', 'docs/examples/har-audit-2.0.context-only.har']) {
+		assert.ok(fs.existsSync(path.join(root, file)), 'Missing repository file ' + file);
+		assert.ok(readme.includes('https://github.com/ceendev/har-assist/blob/HEAD/' + file + ')'), 'Unlinked ' + file);
+	}
+});

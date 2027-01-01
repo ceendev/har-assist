@@ -343,3 +343,245 @@ test('field references must point at exactly the indicated status and be complet
     assert.equal(result.summary.errors,1);
     assert.equal(result.issues.at(-1).item.code,'FILE');
 });
+
+const { readCapture } = require('../src/webview/audit/audit-data');
+const sampleV2 = (name = 'example') => JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/examples/har-audit-2.0.' + name + '.har'), 'utf8')).log;
+const readLog = log => readCapture(JSON.stringify({log})).file;
+
+test('an exact AUDITHAR declaration and both version minimums enable coverage without any per-request audit', () => {
+    const log = sampleV2('context-only');
+    for (const entry of log.entries) delete entry.comment;
+    for (const [har,version] of [['1.2','2.0'], ['1.10','2.0.1'], ['2.0','3.0']]) {
+        const comment = JSON.stringify({engine:'AUDITHAR',version});
+        const file = readLog({...log,version:har,comment});
+        assert.deepEqual(file.requests.map(r => r?.missing.length), [13,13,3]);
+        assert.ok(file.requests.every(r => !r.provided));
+        assert.equal(file.missing.length,29);
+        assert.equal(file.summary.unaudited,0);
+        assert.deepEqual(file.warnings,[]);
+    }
+    for (const [har,version] of [['1.1','2.1'], ['1.2','1.99'], [undefined,'2.0'], ['1.2',undefined],
+        ['1.2broken','2.0'], ['1.2','2.1.'], ['1.2',2], [1.2,'2.0']]) {
+        const comment = JSON.stringify({engine:'AUDITHAR',version});
+        assert.equal(readLog({...log,version:har,comment}).missing.length,0);
+    }
+    for (const comment of ['ordinary', '{', null, '[]', 'null', '{"version":"2.0"}',
+        '{"engine":"audithar","version":"2.0"}', '{"engine":"AUDITHAR ","version":"3.0"}',
+        '{"producer":{"engine":"AUDITHAR"},"version":"2.0"}', '[{"engine":"AUDITHAR","version":"2.0"}]',
+        {engine:'AUDITHAR',version:'2.0'}, JSON.stringify(log.comment)]) {
+        const file = readLog({...log,comment});
+        assert.equal(file.missing.length,0);
+        assert.deepEqual(file.warnings,[]);
+    }
+});
+
+test('2.0 reads the order example from original comment strings and derives the report without a stored index', () => {
+    const log = sampleV2();
+    const original = JSON.stringify({log});
+    const {file,capture} = readCapture(original);
+    assert.deepEqual(file.summary,{requests:3,passed:7,failed:2,unaudited:1,unauditable:1,errors:1});
+    assert.deepEqual(file.requestCounts,{passed:0,failed:0,unaudited:1,unauditable:0,errors:0});
+    assert.deepEqual(file.requests.map(r => r.provided),[true,true,false]);
+    assert.deepEqual(file.requests.map(r => r.missing.length),[1,13,3]);
+    assert.equal(file.issues.length,6);
+    assert.equal(file.issues.find(i => i.status === 'error').node.audit.code,'INVALID_DATE');
+    assert.equal(file.requests[0].platform,'Demo');
+    assert.equal(file.requests[0].platformVersion,'1.0');
+    assert.equal(file.context.order.unitPrice,50);
+    assert.match(file.scripts.total,/unitPrice/);
+    const [order] = file.requests[0].groups.request;
+    const amount = childFields(order)[2];
+    assert.equal(amount.value,90);
+    assert.equal(amount.audit.expected,100);
+    assert.deepEqual(tableChildren(amount).map(row=>row.name),['unitPrice','quantity']);
+    assert.deepEqual(file.warnings,[]);
+    assert.deepEqual(file.report,JSON.parse(log.comment));
+    assert.equal(JSON.stringify(capture),original);
+    assert.equal(file.log,capture.log);
+    assert.equal(file.requests[0].entry,capture.log.entries[0]);
+});
+
+test('2.0 keeps the right decisions and display IDs when identical entries and pairs change order or disappear', () => {
+    const log = sampleV2();
+    log.entries.reverse();
+    const first = log.entries[2].request;
+    first.headers.reverse();
+    first.queryString.reverse();
+    const file = readLog(log);
+    assert.deepEqual(file.requests.map(r => r.displayId),['3','2','1']);
+    const groups = file.requests[2].groups;
+    assert.deepEqual(groups['obj.request.queryString'].map(n => n.audit.status),['failed','passed']);
+    assert.deepEqual(groups['obj.request.headers'].slice(0,2).map(n => n.audit.status),['passed','unaudited']);
+    assert.equal(file.issues.filter(i => i.index === 2).length,5);
+    log.entries.splice(1,1);
+    first.headers.shift();
+    first.queryString.shift();
+    const remaining = readLog(log);
+    assert.deepEqual(remaining.requests.map(r => r.displayId),['3','1']);
+    assert.deepEqual(remaining.summary,{requests:2,passed:6,failed:1,unaudited:1,unauditable:1,errors:1});
+    assert.equal(remaining.requestCounts.unaudited,0);
+    assert.equal(remaining.requests[1].groups['obj.request.queryString'][0].audit.status,'passed');
+    assert.equal(remaining.missing.length,4);
+    assert.ok(remaining.issues.every(i=>i.entry===remaining.log.entries[1]));
+    assert.deepEqual(remaining.warnings,[]);
+});
+
+test('duplicate or invalid 2.0 IDs fall back without merging issues or stealing a valid display ID', () => {
+    const log = sampleV2();
+    log.creator = {name:'Reqable',version:'1'};
+    const [a,b,c] = log.entries;
+    a.comment = JSON.stringify({id:7,name:'First'});
+    b.comment = JSON.stringify({id:7,name:'Other'});
+    c.comment = JSON.stringify({id:1});
+    a._id = 38;
+    b._id = '41';
+    c._id = 42;
+    const file = readLog(log);
+    assert.deepEqual(file.requests.map(r => r.displayId),['38','41','1']);
+    assert.ok(file.warnings.some(w => w.includes('重复') && w.includes('7')));
+    assert.equal(file.requests[0].issues.length,5);
+    assert.equal(file.requests[1].issues.length,1);
+    a.comment = JSON.stringify({id:0});
+    b.comment = JSON.stringify({id:'2'});
+    delete a._id;
+    const fallback = readLog(log);
+    assert.equal(new Set(fallback.requests.map(r=>r.displayId)).size,3);
+    assert.equal(fallback.requests[2].displayId,'1');
+    assert.equal(fallback.requests[1].displayId,'41');
+    assert.ok(fallback.requests[0].warnings.length);
+    assert.ok(fallback.requests[1].warnings.length);
+});
+
+test('2.0 keeps sibling results for damaged nodes and counts empty annotations and original notes as missing', () => {
+    const log = sampleV2();
+    const r = log.entries[0].request;
+    r.comment = '{';
+    r.headers[1].comment = JSON.stringify({comment:'内容类型备注'});
+    r.queryString[1].comment = JSON.stringify({status:'missing'});
+    const damaged = readLog(log);
+    assert.equal(damaged.requests[0].missing.length,5);
+    assert.equal(damaged.summary.failed,1);
+    assert.equal(damaged.summary.unaudited,1);
+    assert.equal(damaged.summary.errors,1);
+    assert.match(damaged.warnings.join(' '),/comment.*JSON/);
+    assert.match(damaged.warnings.join(' '),/queryString.*status/);
+    for (const comment of ['{}','{"comment":"备注"}','{"status":"other"}','{"children":{}}']) {
+        const empty = sampleV2('context-only');
+        empty.entries[0].request.headers[0].comment = comment;
+        const file = readLog(empty);
+        assert.equal(file.missing.length,29,comment);
+        assert.equal(file.requests[0].provided,false,comment);
+    }
+    r.postData.comment = '{"fields":{}}';
+    const brokenBody = readLog(log);
+    assert.equal(brokenBody.requests[0].missing.length,10);
+    assert.equal(brokenBody.summary.errors,0);
+    assert.match(brokenBody.warnings.join(' '),/postData.*fields/);
+    r.comment = '{"url":{"path":[{"status":"passed"}]},"postData":[{"name":"order","status":"passed"}]}';
+    const badPath = readLog(log);
+    assert.match(badPath.warnings.join(' '),/url.*path/);
+    assert.equal(badPath.requests[0].missing.length,10);
+});
+
+test('2.0 file exceptions remain separate from recalculated issues and mixed 1.0 or response data stays inactive', () => {
+    const log = sampleV2();
+    const v1 = sample();
+    const errors = [{code:'CAPTURE',information:'Missing evidence'}];
+    log.comment = JSON.stringify({...JSON.parse(log.comment),errors,summary:{requests:99},failed:[{requestId:'old'}]});
+    log._audit = v1._audit;
+    log._script = [{name:'stale',source:'function () {}'}];
+    log._context = [{name:'stale',value:1}];
+    const first = log.entries[0];
+    first.request._audit = {id:'legacy',name:'Stale',status:'error'};
+    first.request.headers[0]._audit = {status:'failed'};
+    first.response.comment = '{"status":"failed"}';
+    first.response._audit = {content:[{name:'x',status:'failed'}]};
+    first.response.headers[0].comment = '{"status":"error"}';
+    const file = readLog(log);
+    assert.equal(file.issues.length,7);
+    assert.deepEqual(file.issues.filter(i=>i.fileLevel).map(i=>i.item),errors);
+    assert.deepEqual(file.summary,{requests:3,passed:7,failed:2,unaudited:1,unauditable:1,errors:1});
+    assert.equal(file.requestCounts.errors,0);
+    assert.equal(file.missing.length,17);
+    assert.equal(file.requests[0].groups.response,undefined);
+    assert.equal(file.context.stale,undefined);
+    assert.equal(file.scripts.stale,undefined);
+    assert.deepEqual(file.warnings,[]);
+    assert.equal(file.report.summary.requests,99);
+    log.comment = '{"engine":"OTHER","version":"2.0"}';
+    assert.equal(readLog(log).report.version,'1.0');
+});
+
+test('2.0 preserves precision across raw log transfers, including Reqable IDs, context and nested annotations', () => {
+    const log = sampleV2('context-only');
+    const key = '9223372036854775807';
+    const decimal = '1.123456789012345678901';
+    delete log.entries[0].comment;
+    log.entries[0]._id = 'PLACEHOLDER';
+    log.comment = '{"engine":"AUDITHAR","version":"2.0","context":[{"name":"price","value":' + decimal + '}]}';
+    log.entries[0].request.headers[1].comment = '{"expected":'+key+',"status":"failed"}';
+    const text = JSON.stringify({log}).replace('"PLACEHOLDER"',key);
+    const {file} = readCapture(text);
+    assert.equal(file.requests[0].displayId,key);
+    assert.equal(displayValue(file.context.price),decimal);
+    assert.equal(displayValue(file.requests[0].groups['obj.request.headers'][1].audit.expected),key);
+    assert.equal(require('../src/webview/audit/audit-data').stringify({log:file.log}),text);
+});
+
+test('2.0 counts the direct multipart annotation once and only fills gaps from $body children', () => {
+    const log = sampleV2('context-only');
+    const item = log.entries[0];
+    log.entries = [item];
+    const text = ['--x','Content-Disposition: form-data; name="sku"','','X','--x',
+        'Content-Disposition: form-data; name="amount"','','300','--x--',''].join('\r\n');
+    item.request.postData = {mimeType:'multipart/form-data; boundary=x',text,comment:JSON.stringify({fields:[
+        {name:'$body',status:'passed',children:[
+            {name:'sku',status:'failed',expected:'Y'},
+            {name:'amount',status:'unaudited'},
+            {name:'checksum',status:'failed',value:'extra'}
+        ]},
+        {name:'sku',status:'passed'}
+    ]})};
+    const file = readLog(log);
+    const [body] = file.requests[0].groups.request;
+    assert.deepEqual(tableChildren(body).map(n=>[n.name,n.audit.status]),[
+        ['sku','passed'],['amount','unaudited'],['checksum','failed']
+    ]);
+    assert.deepEqual(file.summary,{requests:1,passed:2,failed:1,unaudited:1,unauditable:0,errors:0});
+    assert.deepEqual(file.issues.map(i=>i.node.name),['amount','checksum']);
+    assert.equal(file.missing.length,8);
+});
+
+test('2.0 retains independent producer findings in reports without inventing top-level body rows', () => {
+    const log = sampleV2('context-only');
+    const post = log.entries[0].request.postData;
+    post.text = '{"recorded":42}';
+    post.comment = JSON.stringify({fields:[{name:'other',status:'failed',expected:1,children:[{name:'derived',status:'passed'}]}]});
+    const file = readLog(log);
+    const first = file.requests[0];
+    assert.deepEqual(first.groups.request.map(n=>n.name),['recorded']);
+    assert.equal(first.groups.request[0].missing,true);
+    assert.equal(first.issues.length,1);
+    assert.equal(fieldLocation(first,first.issues[0].node).path,'body.other');
+    assert.equal(file.summary.passed,1);
+    assert.equal(file.summary.failed,1);
+});
+
+test('an empty direct field can fall back to valid $body evidence, without suppressing real child notes', () => {
+    const log = sampleV2('context-only');
+    const post = log.entries[0].request.postData;
+    post.text = '{"sku":"A","untested":"B"}';
+    post.comment = JSON.stringify({fields:[
+        {name:'$body',children:[{name:'sku',status:'failed',expected:'C'}]},
+        {name:'sku',comment:'原字段备注'}
+    ]});
+    const file = readLog(log);
+    const first = file.requests[0];
+    const [sku,missing] = tableChildren(first.groups.request[0]);
+    assert.equal(sku.audit.status,'failed');
+    assert.equal(sku.audit.expected,'C');
+    assert.equal(missing.missing,true);
+    assert.equal(first.counts.failed,1);
+    assert.equal(first.issues[0].node,sku);
+    assert.equal(file.missing.length,25);
+});

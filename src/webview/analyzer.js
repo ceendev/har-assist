@@ -154,6 +154,7 @@ function createSearchValues(reqItem, entity, responseBody) {
     var request = reqItem.request;
     var response = reqItem.response;
     var notes = Object.values(entity.comments).filter(Boolean);
+    for (var note of entity.fieldComments || []) notes.push(note.text);
     var postData = request.postData || {};
     var params = entity.formParams || postData.params;
     var requestValues = [entity.fullURL, entity.method, entity.rawRequest, postData.mimeType || ""]
@@ -249,7 +250,7 @@ function clampInspectorTableKeyWidth(width, tableWidth) {
 }
 
 function getDisplayRequestId(entity) {
-    return String((Number(entity && entity.index) || 0) + 1);
+    return entity?.displayId ?? String((Number(entity?.index) || 0) + 1);
 }
 
 function toggleInspectorPanelState(state, panelName) {
@@ -1098,6 +1099,14 @@ function selectReq(index) {
     if (urlScroller) {
         urlScroller.scrollLeft = 0;
     }
+    $(".field-comment-section").remove();
+    var remarks = $('.request-panel .page[name="备注"]');
+    for (var note of selectedReq.fieldComments) {
+        remarks.append($("<div>").addClass("inspector-section field-comment-section").append(
+            $("<strong>").text(note.title),
+            $("<div>").addClass("inspector-comment").text(note.text)
+        ));
+    }
     $(".inspector-comment").each(function () {
         this.parentElement.hidden = !this.textContent;
     });
@@ -1421,10 +1430,11 @@ function addRequestItem(reqItem) {
         "requestHost": domain ? [{ name: "主机", value: domain }] : [],
         "requestPath": window.HarAudit.pathRows(reqItem.request.url),
         "comments": {
-            entry: readComment(reqItem.comment),
-            request: readComment(reqItem.request.comment),
+            entry: readComment(audited?.comments ? audited.comments.entry : reqItem.comment),
+            request: readComment(audited?.comments ? audited.comments.request : reqItem.request.comment),
             response: readComment(reqItem.response.comment)
         },
+        "fieldComments": audited?.comments?.extra || [],
         "domain": domain,
         "endpoint": endpoint,
         "application": application.key,
@@ -1433,6 +1443,7 @@ function addRequestItem(reqItem) {
         "referer": referer,
         "status": reqItem.response.status + " " + reqItem.response.statusText,
         "index": reqs.length,
+        "displayId": auditFile?.displayIds?.[reqs.length],
         "content": content,
         "requestBody": requestBody,
         "formParams": audited ? audited.formParams : window.HarAudit.formParams(reqItem.request),
@@ -1482,7 +1493,7 @@ function addRequestGUIItem(entity) {
     newItem.attr("index", entity.index);
     newItem.find(".time").text(Math.round(entity.obj.time) + "ms");
     newItem.find(".status").attr("status", entity.obj.response.status);
-    newItem.find(".request-id").text(getDisplayRequestId(entity));
+    newItem.find(".request-id").text(getDisplayRequestId(entity)).attr("title", getDisplayRequestId(entity));
     newItem.find(".application").text(entity.applicationLabel).attr("title", entity.applicationLabel);
     if (entity.method.length > 4) {
         switch (entity.method) {

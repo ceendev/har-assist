@@ -1550,3 +1550,157 @@ test('context menus keep usable selection and edit actions and skip unrelated em
     ui.click('.request-panel .tab[name="主机"]');
     check(ui,'.request-host .data-row:not(.data-table-header) .data-value','.request-items');
 });
+
+const v2 = (name = 'example') => JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/examples/har-audit-2.0.' + name + '.har'),'utf8')).log;
+
+test('2.0 and Reqable keep the same ID in the list, Inspector and single request report across filtering', async t => {
+    const log = v2();
+    log.creator = {name:'Reqable',version:'3'};
+    log.entries[0]._id = 804;
+    log.entries[0].comment = JSON.stringify({id:92,name:'Payment',platform:'App',platformVersion:'4.2'});
+    log.entries[1]._id = 809;
+    delete log.entries[1].comment;
+    const ui = await showLog(t,log);
+    const ids = () => cells(ui.query('.request-items'), '.request-id');
+    assert.deepEqual(ids(),['92','809','3']);
+    ui.click('.platform-toggle');
+    ui.click('.platform-choice');
+    assert.deepEqual(Array.from(ui.window.visibleIndicies),[0]);
+    ui.click('.request-items [index="0"]',true);
+    assert.equal(ui.query('.inspector-id-badge').textContent,'#92');
+    ui.click('.request-items [index="0"] .request-report button');
+    assert.equal(ui.query('.report-number').textContent,'#92');
+    assert.equal(ui.query('.report-name').textContent,'Payment');
+    assert.equal(ui.query('.report-platform').textContent,'App 4.2');
+    ui.click('.audit-close');
+    ui.window.loadHAR(JSON.stringify({log:{creator:log.creator,version:'1.2',entries:log.entries}}));
+    assert.deepEqual(ids(),['804','809','3']);
+    ui.click('.request-items [index="1"]',true);
+    assert.equal(ui.query('.inspector-id-badge').textContent,'#809');
+    assert.equal(ui.query('.request-report-header'),null);
+});
+
+test('2.0 remarks expose only original text in Inspector and search, never serialized audit attributes', async t => {
+    const log = v2();
+    const first = log.entries[0];
+    const annotate = (node, comment) => {node.comment = JSON.stringify({...JSON.parse(node.comment || '{}'),comment});};
+    annotate(first,'<img src=x>原始记录');
+    annotate(first.request,'{"version":"9","comment":"保持原文"}');
+    annotate(first.request.headers[2],'头部原文');
+    annotate(first.request.queryString[1],'参数原文');
+    first.response.comment = '响应备注原文';
+    const ui = await showLog(t,log);
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="备注"]');
+    const page = ui.query('.request-panel .page.show');
+    const expected = ['<img src=x>原始记录','{"version":"9","comment":"保持原文"}','订单原文，金额单位为元。','头部原文','参数原文'];
+    assert.deepEqual(cells(page,'.inspector-comment').sort(), expected.sort());
+    assert.equal(page.querySelector('img'),null);
+    assert.doesNotMatch(page.textContent,/platformVersion|INVALID_DATE|status|expected/);
+    ui.click('.response-panel .tab[name="备注"]');
+    assert.equal(ui.query('.response-panel .page.show .inspector-comment').textContent,'响应备注原文');
+    ui.click('.request-items [index="1"]');
+    assert.equal(ui.query('.request-panel .tab[name="备注"]'),null);
+    ui.click('.request-items [index="2"]');
+    ui.click('.request-panel .tab[name="备注"]');
+    assert.match(ui.query('.request-panel .page.show').textContent,/健康检查/);
+    for (const term of ['订单原文','头部原文','参数原文','保持原文','响应备注原文','platformVersion','INVALID_DATE']) {
+        ui.query('.search-field').value = 'notes';
+        ui.query('.search').value = term;
+        ui.query('.search').dispatchEvent(new ui.window.Event('input', {bubbles:true}));
+        assert.deepEqual(Array.from(ui.window.visibleIndicies), ['platformVersion','INVALID_DATE'].includes(term) ? [] : [0],term);
+    }
+    assert.equal(JSON.stringify(ui.window.har.log),JSON.stringify(log));
+});
+
+test('2.0 side panels read file inputs, show computed issues by platform and preserve original report JSON', async t => {
+    const log = v2();
+    const report = JSON.parse(log.comment);
+    report.comment = '<em>文件备注</em>';
+    report.status = 'failed';
+    report.futureProperty = {keep:true};
+    log.comment = JSON.stringify(report);
+    const order = log.entries[0];
+    order.comment = JSON.stringify({...JSON.parse(order.comment),id:81});
+    log.entries.reverse();
+    const ui = await showLog(t,log);
+    assert.equal(ui.query('.toolbar [data-audit-panel="context"]').hidden,false);
+    assert.equal(ui.query('.toolbar [data-audit-panel="audit"]').hidden,false);
+    const context = await openSide(t,ui,'context');
+    assert.match(context.query('.audit-context').textContent,/app.*CNY.*order.*50/s);
+    const page = await openSide(t,ui,'audit');
+    const visual = page.query('.report-visual');
+    assert.equal(page.query('.audit-warnings'),null);
+    assert.equal(page.query('.report-version').textContent,'HAR Audit 2.0');
+    assert.equal(page.query('.report-title .audit-verdict').textContent,'未通过');
+    assert.match(page.query('.report-header').textContent,/<em>文件备注<\/em>/);
+    assert.deepEqual(cells(visual,'.coverage-card strong'),['3','2','1']);
+    assert.deepEqual(cells(visual,'.field-summary .audit-stats strong'),['7','2','1','1','1','17']);
+    assert.deepEqual(cells(visual,'.request-summary .audit-stats strong'),['0','0','1','0','0']);
+    assert.equal(visual.querySelectorAll('.audit-issue').length,23);
+    const problem = page.query('.audit-issue[data-status="error"]');
+    assert.match(problem.textContent, /Create order.*body\.order\.date.*#81/);
+    problem.querySelector('.issue-toggle').click();
+    assert.equal(problem.querySelector('.issue-code').textContent,'INVALID_DATE');
+    assert.match(problem.querySelector('.audit-pointer').textContent,/postData\/comment\/fields\/0\/children\/4/);
+    assert.doesNotMatch(problem.textContent,/_audit/);
+    page.click('.platform-toggle');
+    page.click('.platform-choice');
+    assert.equal(visual.querySelectorAll('.audit-issue:not([hidden])').length,20);
+    page.click('[data-report-mode="raw"]');
+    assert.deepEqual(JSON.parse(page.query('.report-raw pre').textContent),report);
+    page.click('.audit-tabs > [role=tab]:last-child');
+    assert.equal(page.query('.script-tab').textContent,'total');
+    assert.equal(page.query('.audit-scripts pre').textContent,report.scripts[0].source);
+});
+
+test('2.0 body, detached tab and request issue share precise values, origin, code and a decoded field path', async t => {
+    const log = v2();
+    const data = log.entries[0].request.postData;
+    const precision = '9223372036854775807';
+    data.text = data.text.replace('"amount":90','"amount":'+precision);
+    data.comment = data.comment.replace('"expected":100','"expected":'+precision);
+    const ui = await showLog(t,log);
+    function check(table) {
+        assert.deepEqual(cells(table,'tbody td:first-child'),['order','currency','quantity','amount','unitPrice','quantity','draw','date']);
+        assert.deepEqual(cells(table,'tr.audit-derived td:first-child'),['unitPrice','quantity']);
+        assert.equal(table.tBodies[0].rows[0].cells[1].textContent,'-');
+        assert.equal(table.tBodies[0].rows[3].cells[1].textContent,precision);
+        assert.equal(table.tBodies[0].rows[3].cells[2].textContent,precision);
+        assert.match(table.tBodies[0].rows[3].cells[5].textContent,/单价 50，数量 2/);
+    }
+    check(auditedBody(ui));
+    ui.click('.request-panel .har-body-viewer .body-viewer-tools',true);
+    await Promise.all(ui.pending);
+    const body = await openDOM(t,ui.host.panels.at(-1));
+    check(body.query('#body-editor .audit-table'));
+    assert.equal(body.window.bodyViewer.body.original,data.text);
+    ui.click('.request-items [index="0"] .request-report button');
+    ui.click('.audit-dialog .audit-issue[data-status="error"] .todo-toggle');
+    const detail = ui.query('.audit-dialog .audit-issue[data-status="error"]');
+    assert.match(detail.textContent,/INVALID_DATE/);
+    assert.match(detail.textContent,/postData\/comment\/fields\/0\/children\/4/);
+    assert.doesNotMatch(detail.textContent,/_audit/);
+});
+
+test('2.0 exceptions and error codes stay distinct when the same request and field repeat', async t => {
+    const log = v2();
+    const a = log.entries[0];
+    const b = structuredClone(a);
+    b.comment = JSON.stringify({...JSON.parse(b.comment),id:8});
+    b.request.postData.comment = b.request.postData.comment.replace('INVALID_DATE','CLOCK_UNAVAILABLE');
+    log.entries = [a,b];
+    log.comment = JSON.stringify({engine:'AUDITHAR',version:'3.0',errors:[{code:'OFFLINE',information:'文件级错误说明'}]});
+    const ui = await showLog(t,log);
+    assert.equal(ui.query('[data-audit-panel="context"]').hidden,true);
+    const page = await openSide(t,ui,'audit');
+    assert.equal(page.query('.audit-tabs'),null);
+    assert.equal(page.query('.report-version').textContent,'HAR Audit 3.0');
+    const declarations = page.query('.audit-issue[data-level="file"]');
+    assert.ok(declarations);
+    declarations.querySelector('.issue-toggle').click();
+    assert.match(declarations.textContent,/OFFLINE.*文件级错误说明/s);
+    assert.deepEqual(cells(page.query('.file-report'),'.audit-issue[data-level="field"][data-status="error"] .issue-id'),['#1','#8']);
+    assert.equal(page.query('.file-report').querySelectorAll('.audit-issue[data-level="field"][data-status="error"]').length,2);
+    assert.equal(page.query('.field-summary [data-status="error"] strong').textContent,'2');
+});

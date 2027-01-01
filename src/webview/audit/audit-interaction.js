@@ -113,6 +113,7 @@ function bindInteraction(shadow, target, event, handler, scope, data) {
         try {
             const after = await runWorker({
                 log:file.log, entryIndex:entry ? file.log.entries.indexOf(entry) : undefined,
+                bindings:file.v2 ? {context:file.contextItems, scripts:file.scriptItems} : undefined,
                 contextNames:Object.keys(file.context), scriptNames:Object.keys(file.scripts),
                 field:data.field, audit:data.audit, target:elements.indexOf(target),
                 elements:before, event, handler

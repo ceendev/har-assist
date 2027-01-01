@@ -99,8 +99,9 @@
     margin-bottom: var(--gap);
     padding: 0 2px;
 }
-.report-title { display: flex; gap: 10px; align-items: center; }
-.report-title .codicon {
+.report-title { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.report-comment { margin-top: 8px; color: var(--audit-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-title > .codicon {
     display: grid;
     place-items: center;
     background: var(--tint);

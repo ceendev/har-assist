@@ -65,3 +65,17 @@ test('unused and ambiguous scripts are not evaluated, exceptions and nonterminat
     assert.match((await run('throw new Error("calculation failed")')).error,/calculation failed/);
     assert.match((await run('while (true) {}')).error,/超时|中断|interrupted/);
 });
+
+test('2.0 bindings run the sample calculation while keeping original HAR comments and other entries readable', async () => {
+    const {log} = JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/examples/har-audit-2.0.example.har'),'utf8'));
+    const {context,scripts} = JSON.parse(log.comment);
+    const data = JSON.parse(log.entries[0].request.postData.comment);
+    const amount = data.fields[0].children[2];
+    const click = amount.algorithm.match(/onclick="([^"]+)"/)[1];
+    const result = await run(click + ';this.nextElementSibling.textContent += "/" + [typeof log.comment,' +
+        'JSON.parse(entry.comment).id,JSON.parse(log.entries[1].comment).id,typeof request.postData.comment,' +
+        'typeof log._audit,typeof log._script,typeof acquireVsCodeApi,typeof fetch,Object.isFrozen(context.order)].join("/")',
+        {log,field:amount,audit:amount,bindings:{context,scripts}});
+    assert.equal(result.error,undefined);
+    assert.equal(result.elements[1].textContent,'100/string/1/2/string/undefined/undefined/undefined/undefined/true');
+});

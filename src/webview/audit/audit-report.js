@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { record, own, display, displayValue, fieldValue, statusText, countKey, label, fieldLocation, stringify } = require('./audit-data');
+const { record, own, display, displayValue, fieldValue, statusText, validStatus, countKey, label, fieldLocation, stringify } = require('./audit-data');
 const { element } = require('../dom');
 const { setupPlatformFilter } = require('../toolbar/platform-filter');
 const { icon, button, markDerived, appendRich, warnings, verdict, stats, sourceView } = require('./audit-ui');
@@ -9,6 +9,7 @@ function reportHeader(file, report) {
     const header = element('header', 'report-header');
     const title = element('div','report-title');
     title.append(icon('report'), element('h2','',typeof report.name === 'string' && report.name.trim() ? report.name : '审计报告'));
+    if (file.v2 && validStatus(report.status)) title.append(verdict(report.status));
     if (report.version) title.append(element('span','report-version','HAR Audit ' + display(report.version)));
     header.append(title);
     const meta = element('dl','report-meta');
@@ -29,6 +30,9 @@ function reportHeader(file, report) {
     const scope = {file,audit:report};
     appendRich(header,report.description,scope);
     appendRich(header,report.information,scope);
+    if (file.v2 && typeof report.comment === 'string' && report.comment.trim()) {
+        header.append(element('div','report-comment',report.comment));
+    }
     return header;
 }
 
@@ -70,19 +74,19 @@ function groupIssues(file) {
     const matches = new Map();
     for (const issue of file.issues.concat(file.missing)) {
         const {status,entry,item,node,fileLevel} = issue;
-        // Locally observed gaps are already tied to their source entry, even
-        // when the producer omitted the entire request audit or repeated an ID.
-        const request = status === 'missing' ? file.requests[issue.index] : entry && file.ids.get(item.requestId);
-        const audit = entry?.request?._audit;
+        // Only legacy external references need ID resolution. V2 issues and
+        // locally observed gaps are tied directly to the recorded occurrence.
+        const request = issue.index !== undefined ? file.requests[issue.index] : entry && file.ids.get(item.requestId);
         const level = fileLevel ? 'file' : !request ? 'unresolved' : node ? 'field' : 'request';
-        const named = typeof audit?.name === 'string' && audit.name.trim();
-        const name = request ? named || '请求 #' + (request.index + 1) : fileLevel ? '文件级异常' : '无法定位';
+        const named = typeof request?.name === 'string' && request.name.trim();
+        const name = request ? named || '请求 #' + request.displayId : fileLevel ? '文件级异常' : '无法定位';
         const path = node ? fieldLocation(request,node).path : request ? '整条请求' : display(item?.pointer ?? item?.code);
         const owner = node?.audit?.ownership;
         const derived = !!node?.derived;
+        const code = item?.code ?? (node ? node.audit : request?.audit)?.code;
         // Never guess matches for file errors, bad pointers or anonymous requests.
         const key = request && named && JSON.stringify([
-            request.platform, request.platformVersion, name, level, path, issue.pointer, derived, owner, status, item?.code
+            request.platform, request.platformVersion, name, level, path, issue.pointer, derived, owner, status, code
         ]);
         let group = key && matches.get(key);
         if (!group) {
@@ -97,13 +101,14 @@ function groupIssues(file) {
 
 function occurrence(file, {issue,request}) {
     const {entry,item,node,pointer} = issue;
-    const audit = node ? node.audit : entry?.request?._audit;
+    const audit = node ? node.audit : request?.audit;
     const hit = element('article','issue-occurrence');
     const heading = element('div','occurrence-meta');
-    if (request) heading.append(element('strong','','#' + (request.index + 1)));
-    const id = item?.requestId ?? entry?.request?._audit?.id;
+    if (request) heading.append(element('strong','','#' + request.displayId));
+    const id = file.v2 ? undefined : item?.requestId ?? request?.audit?.id;
     if (id != null) heading.append(element('code','',display(id)));
-    if (item?.code != null) heading.append(element('code','issue-code',display(item.code)));
+    const code = item?.code ?? audit?.code;
+    if (code != null) heading.append(element('code','issue-code',display(code)));
     if (heading.childElementCount) hit.append(heading);
     if (pointer || item?.pointer != null) hit.append(element('code','audit-pointer',display(pointer || item.pointer)));
     if (node) {
@@ -117,7 +122,7 @@ function occurrence(file, {issue,request}) {
         if (own(audit,'expected')) value('预期值',displayValue(audit.expected));
         hit.append(comparison);
     }
-    const scope = {file,entry,node,audit:audit || file.log._audit};
+    const scope = {file,entry,node,audit:audit || file.report};
     appendRich(hit, audit?.information, scope);
     if (item?.information !== audit?.information) appendRich(hit, item?.information, scope);
     if (!hit.childElementCount) hit.append(element('span','audit-muted','请在原始报告中核对该条记录'));
@@ -161,7 +166,7 @@ function issueRow(file, group, i) {
     row.insertCell().append(owner ? element('span','issue-owner',display(owner)) : element('span','audit-muted','—'));
     row.insertCell().textContent = hits.length + ' 次';
     const ids = row.insertCell();
-    const numbers = [...new Set(hits.filter(x => x.request).map(x => x.request.index + 1))];
+    const numbers = [...new Set(hits.filter(x => x.request).map(x => x.request.displayId))];
     for (const n of numbers.slice(0,3)) ids.append(element('span','issue-id','#' + n));
     if (numbers.length > 3) ids.append(element('span','audit-muted','+' + (numbers.length - 3)));
     if (!numbers.length) ids.textContent = display(hits[0].issue.item?.requestId);
@@ -242,14 +247,14 @@ function fileReport(file) {
     const visual = element('div','report-visual');
     const raw = element('div','report-raw');
     page.append(visual,raw);
-    const report = file.log._audit;
+    const report = file.report;
     const supported = file.supported && record(report);
     if (supported) {
         visual.append(reportHeader(file,report));
         warnings(visual,file.warnings);
         const totals = element('div','report-summaries');
         totals.append(summarySection('请求统计',file.requestCounts,'整条请求的独立结论',true));
-        totals.append(summarySection('字段统计',report.summary,'报告字段及本地发现的审计缺失',false,file.missing.length));
+        totals.append(summarySection('字段统计',file.v2 ? file.summary : report.summary,'报告字段及本地发现的审计缺失',false,file.missing.length));
         if (file.warnings.some(w => w.startsWith('summary.'))) {
             totals.append(summarySection('字段复核结果',file.summary,'根据字段树重新计算'));
         }
