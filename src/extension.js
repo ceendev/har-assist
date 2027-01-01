@@ -196,6 +196,7 @@ async function copyBody(webview, message) {
 function openViewer(context, kind, title, column, data) {
 	const panel = vscode.window.createWebviewPanel('har-assist.' + kind, title, column, {
 		enableScripts: true,
+		enableFindWidget: kind === 'audit',
 		retainContextWhenHidden: true,
 		localResourceRoots: [context.extensionUri]
 	});

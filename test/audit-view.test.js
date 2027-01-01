@@ -1630,6 +1630,7 @@ test('2.0 side panels read file inputs, show computed issues by platform and pre
     assert.match(context.query('.audit-context').textContent,/app.*CNY.*order.*50/s);
     const page = await openSide(t,ui,'audit');
     const visual = page.query('.report-visual');
+    assert.equal(ui.host.panels.at(-1).webview.options.enableFindWidget,true,'VS Code Find can search file notes');
     assert.equal(page.query('.audit-warnings'),null);
     assert.equal(page.query('.report-version').textContent,'HAR Audit 2.0');
     assert.equal(page.query('.report-title .audit-verdict').textContent,'未通过');
@@ -1703,4 +1704,53 @@ test('2.0 exceptions and error codes stay distinct when the same request and fie
     assert.deepEqual(cells(page.query('.file-report'),'.audit-issue[data-level="field"][data-status="error"] .issue-id'),['#1','#8']);
     assert.equal(page.query('.file-report').querySelectorAll('.audit-issue[data-level="field"][data-status="error"]').length,2);
     assert.equal(page.query('.field-summary [data-status="error"] strong').textContent,'2');
+});
+
+test('2.0 keeps unwrapped HAR notes visible and searchable while their annotations remain missing', async t => {
+    const log = v2('context-only');
+    const first = log.entries[0];
+    first.comment = '<b>普通记录备注</b>';
+    first.request.comment = '请求原文';
+    first.request.postData.comment = '未包装正文';
+    first.request.headers[0].comment = '未包装请求头';
+    first.request.queryString[1].comment = '未包装参数';
+    const ui = await showLog(t,log);
+    assert.match(ui.query('.audit-alert').textContent,/JSON/);
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="备注"]');
+    const page = ui.query('.request-panel .page.show');
+    const notes = ['<b>普通记录备注</b>','请求原文','未包装正文','未包装请求头','未包装参数'];
+    assert.deepEqual(cells(page,'.inspector-comment').sort(),notes.sort());
+    assert.equal(page.querySelector('b'),null);
+    ui.query('.search-field').value = 'notes';
+    for (const text of notes) {
+        ui.query('.search').value = text;
+        ui.query('.search').dispatchEvent(new ui.window.Event('input',{bubbles:true}));
+        assert.deepEqual(Array.from(ui.window.visibleIndicies),[0]);
+    }
+    const report = await openSide(t,ui,'audit');
+    assert.deepEqual(cells(report.query('.report-visual'),'.coverage-card strong'),['3','0','3']);
+    assert.equal(cells(report.query('.report-visual'),'.field-summary .audit-stats strong').at(-1),'29');
+    assert.equal(JSON.stringify(ui.window.har.log),JSON.stringify(log));
+});
+
+test('damaged 2.0 verdicts show local warnings and no success badge in either report', async t => {
+    const log = v2('context-only');
+    log.comment = JSON.stringify({engine:'AUDITHAR',version:'2.0',status:'error'});
+    const first = log.entries[0];
+    first.request.comment = '{"status":"passed","code":9}';
+    first.request.headers[0].comment = '{"status":"passed","comment":true,"children":[{"name":"port","status":"error"}]}';
+    const ui = await showLog(t,log);
+    ui.click('.request-items [index="0"] .request-report button');
+    assert.match(ui.query('.audit-dialog .audit-warnings').textContent,/code/);
+    assert.equal(ui.query('.audit-dialog .audit-meta .audit-verdict'),null);
+    assert.doesNotMatch(ui.query('.report-info-details').textContent,/错误码/);
+    ui.click('.audit-close');
+    ui.click('.request-items [index="0"]',true);
+    ui.click('.request-panel .tab[name="请求头"]');
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'.audit-verdict').slice(0,2),['审计缺失','—']);
+    const panel = await openSide(t,ui,'audit');
+    assert.match(panel.query('.audit-warnings').textContent,/information/);
+    assert.equal(panel.query('.report-title .audit-verdict'),null);
+    assert.deepEqual(cells(panel.query('.report-visual'),'.coverage-card strong'),['3','0','3']);
 });

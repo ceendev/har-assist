@@ -13,9 +13,9 @@ Open a `.har` file and Har Assist takes over automatically. The file opens as a
 dedicated read-only network workspace instead of raw JSON, including large HAR
 files that exceed VS Code's normal text-document size limit.
 
-Producing audited captures? See the [HAR Audit 2.0 specification](AUDITHAR2.0.md)
-and [2.0 sample](docs/examples/har-audit-2.0.example.har). For Har Assist 0.1.45 and earlier,
-use [HAR Audit 1.0](AUDITHAR.md) and its [sample](docs/examples/har-audit-1.0.har).
+Har Assist 0.2.0 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
+comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
+Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
 
 ## Highlights
 
@@ -43,7 +43,7 @@ use [HAR Audit 1.0](AUDITHAR.md) and its [sample](docs/examples/har-audit-1.0.ha
   field trees and reports. In a request body, JSON objects and arrays with
   members show `-` in the value column. Expand the row to read each member.
   A string keeps its captured value even when the audit adds child fields.
-- With a file report, **审计缺失** marks captured fields without matching audit
+- In audit mode, **审计缺失** marks captured fields without matching audit
   information. **未审计** is an explicit decision from the producer. Both the
   Inspector and detached editors build the body tree from `request.postData`.
 - Inspect and search multipart form fields even when the HAR saved only the
@@ -108,7 +108,7 @@ Inspector 随当前记录显示有内容的选项卡。没有路径段和路径�
 
 在请求和响应的「原始」「请求体」「响应体」中，鼠标移到「文本」「Hex」等按钮所在的标题栏时，会显示「双击在新标签页打开」。直接双击标题栏任意位置，或用键盘聚焦标题栏后按 `Enter`，即可在独立标签页查看当前模式。同一条记录的四个视图可分别打开，再次双击同一视图会切回已有标签页并同步显示模式。独立标签页内不会再打开副本。
 
-Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读展示，保留换行，按纯文本处理。空白备注不显示。选择「备注」或「全部」可搜索下列三个字段。
+Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读展示，保留换行，按纯文本处理。空白备注不显示。对普通 HAR 和 Reqable 文件，选择「备注」或「全部」可搜索下列三个字段。
 
 | HAR 字段 | Inspector 位置 |
 | --- | --- |
@@ -116,33 +116,35 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 | `log.entries[i].request.comment` | 请求 → 备注 → 请求备注 |
 | `log.entries[i].response.comment` | 响应 → 备注 → 响应备注 |
 
+在 HAR Audit 2.0 中，Inspector 展示审计对象内保存的原始备注。请求体、请求头、查询参数等字段的备注也可以查看和搜索。文件备注显示在「审计 → 报告」顶部，可用 VS Code 的查找功能搜索。响应备注仍按原文显示。
+
 ## HAR Audit 文件规范
 
 - [HAR Audit 2.0](AUDITHAR2.0.md) 使用原生 `comment` 保存审计对象。[类型定义](docs/examples/har-audit-2.0.d.ts) · [完整样例](docs/examples/har-audit-2.0.example.har) · [仅上下文样例](docs/examples/har-audit-2.0.context-only.har)
-- [HAR Audit 1.0](AUDITHAR.md) 使用 `_audit`、`_context` 和 `_script`，适用于 0.1.31 至 0.1.45 的阅读器和现有生成工具。
+- [HAR Audit 1.0](AUDITHAR.md) 使用 `_audit`、`_context` 和 `_script`，0.2.0 继续兼容。[1.0 样例](docs/examples/har-audit-1.0.har)
 
 ## 在 Har Assist 中复核
 
-从 0.1.31 起，Har Assist 支持 HAR Audit 1.0。可从 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=yeceen.har-assist) 安装或更新，也可从 [GitHub Releases](https://github.com/ceendev/har-assist/releases) 下载 VSIX。以下示例使用合成数据。
+从 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=yeceen.har-assist) 安装或更新到 Har Assist 0.2.0，也可从 [GitHub Releases](https://github.com/ceendev/har-assist/releases) 下载 VSIX。以下示例使用 2.0 格式的合成订单。
 
-1. 打开[示例文件](docs/examples/har-audit-1.0.har)。点击「上下文」，左侧的 `har-audit-1.0.har - [上下文]` 会展开 `app` 和 `order`。点击「审计」，右侧的 `har-audit-1.0.har - [审计]` 可切换「报告」和「脚本」。每个脚本以名称作为子选项卡，选中后可查看说明和只读源码。文件只带报告或脚本时会直接显示对应内容。
+1. 打开[订单样例](docs/examples/har-audit-2.0.example.har)。点击「上下文」，左侧的 `har-audit-2.0.example.har - [上下文]` 会展开 `app` 和 `order`。点击「审计」，右侧的 `har-audit-2.0.example.har - [审计]` 可切换「报告」和「脚本」。每个脚本以名称作为子选项卡，选中后可查看说明和只读源码。
 2. 点第一行「报告」列的「6 项」查看本次请求的统计和待办。第二行重试有 14 项待办。第三行未提供审计，仍可查看本地发现的 3 项缺失。普通 HAR 隐藏报告列。
-3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。编号取自 `log.entries` 的原始顺序，从 1 开始，在当前文件内唯一，筛选后保持不变。报告引用仍使用生产者写入的 `RequestAudit.id`。
+3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。请求列表、Inspector 和报告使用同一编号，依次取有效的 `AuditEntry.id`、Reqable 的 `_id` 或从 1 开始的原始序号。筛选不会改变编号。
 4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
 5. 选择「请求体 → 审计」。`order` 是一个对象，「值」列显示 `-`，展开后可逐行查看原始字段。`order.quantity` 保留原底色。`amount` 保留原值 `90`，其下的 `unitPrice` 和 `quantity` 是审计额外解析的子字段，两行都用**淡青色底纹**标出。
 6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击「审计」按钮所在的标题栏可在独立标签页查看审计树。JSON、文本、Hex 等模式仍查看原始正文。
 
-![订单金额的原始值为 90，复核结果为 100，淡青色标出审计解析的单价和数量](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
+![订单金额的原始值为 90，复核结果为 100，淡青色标出审计解析的单价和数量](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-2.0.png)
 
 悬停在「描述」「输入」「算法」或「补充信息」上可查看全文或渲染后的 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
 
-上下文和审计入口分别由 `log._context` 与 `log._audit` 或 `log._script` 控制。普通 HAR 和 Reqable 文件无需转换。常规主机表只显示主机地址，普通路径表仍按「序号」「路径值」逐段展示。响应头和响应体可复用树表展示，响应字段不参与报告统计。
+2.0 文件自动显示「审计」入口。提供上下文时显示「上下文」入口，提供脚本时显示「脚本」选项卡。打开文件不会执行审计脚本，只有主动操作才会在隔离环境中复核。普通 HAR 和 Reqable 文件无需转换。响应字段不参与报告统计。
 
 选中主机、字段、报告或脚本中的文字后，可以在选区上右键复制。搜索框等可编辑区域保留编辑菜单。在请求列表空白处右键不会弹出剪贴板菜单。
 
 ### 审计缺失和未审计
 
-打开带文件审计报告的 HAR 时，Har Assist 会开启审计模式，逐条核对实际请求中的主机、每段路径、查询参数、请求头和请求体字段。没有文件报告时仍可阅读局部审计，未覆盖的字段不计为缺失。
+当 HAR 版本至少为 `1.2`，且 `log.comment` 一次解码得到的对象包含 `engine: "AUDITHAR"` 和至少为 `"2.0"` 的 `version` 时，Har Assist 会逐条核对实际主机、路径段、查询参数、请求头和正文。即使只有文件声明也会检查缺失。[仅上下文样例](docs/examples/har-audit-2.0.context-only.har) 可查到 29 项缺失。1.0 文件仍由 `log._audit` 开启缺失检查。
 
 | 情况 | 页面显示 | 统计方式 |
 | --- | --- | --- |
@@ -153,7 +155,7 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 
 Inspector 和独立正文页使用同一份字段列表。请求体的顶层字段取自 `request.postData`。有成员的 JSON 对象和数组在「值」列显示 `-`，折叠后也保持不变。空对象和空数组显示 `{}` 和 `[]`，内容恰好为短横线的字符串显示 `"-"`。可在「文本」模式查看完整正文。原生子字段、数组元素和 URL 路径段保留原底色。
 
-从 0.1.42 起，已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。额外子字段不会增加本地缺失数。原始 `log._audit`、请求审计和各项引用保持不变。
+已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。额外子字段不会增加本地缺失数。Har Assist 不会改写原文件。
 
 ### 查看 multipart 表单
 
@@ -163,11 +165,11 @@ Inspector 和独立正文页使用同一份字段列表。请求体的顶层字�
 
 ### 查看单条请求报告
 
-点击请求行末的「报告」按钮。弹窗顶部的编号与 Inspector 一致，展开「请求详情」可以查看完整 URL、审计 ID 和请求说明。
+点击请求行末的「报告」按钮。弹窗顶部的编号与 Inspector 一致，展开「请求详情」可以查看完整 URL、平台和请求说明。1.0 请求还会显示原有的审计 ID。
 
 拖动标题栏可以移动窗口，拖动任意边或角可以调整大小。双击标题栏或点击右上角的最大化按钮，报告会铺满当前 HAR 标签页。再次操作即可还原，搜索条件和已展开的详情会保留。
 
-![单条请求的 6 项待办，展开 order.amount 对比值 90 与预期值 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-request-report.png)
+![单条请求的 6 项待办，展开 order.amount 对比值 90 与预期值 100](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-2.0-request.png)
 
 - **字段统计**分列显示独立字段结论和审计缺失。整条请求的问题也会列入待办，但不计入字段统计。示例第二条请求有 1 项整条「未审计」和 13 项字段「审计缺失」，可分别筛选。
 - **搜索待办**可以按名称、位置、值、预期值、归属或路径查找。存在多种状态时可叠加筛选。例如选择「未通过」后输入 `amount`，即可定位到订单金额。这里的筛选不影响主列表。
@@ -176,17 +178,17 @@ Inspector 和独立正文页使用同一份字段列表。请求体的顶层字�
 
 ### 查看文件审计报告
 
-「报告」默认打开**可视报告**。点击右上角的**原始报告**查看 `log._audit` 的只读 JSON。切回可视报告时保留问题筛选、已展开的详情和滚动位置。
+「报告」默认打开**可视报告**。2.0 文件按当前记录计算统计和问题清单，重新排列或删除请求后再打开文件即可看到更新后的结果。点击右上角的**原始报告**查看 `log.comment` 解码后的完整对象，1.0 文件显示 `log._audit`。切回可视报告时保留问题筛选、已展开的详情和滚动位置。
 
-![示例报告的三张请求审计卡片、请求统计、字段统计和问题清单](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-report.png)
+![示例报告的三张请求审计卡片、请求统计、字段统计和问题清单](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-2.0-report.png)
 
-- **请求审计**按请求计数。样例共有 3 次请求，2 次提供审计，1 次未提供。请求本身、请求头或查询参数带有 `_audit` 都会计入「提供审计」。第二条请求标记为「未审计」，仍有审计数据。
-- **请求统计**只统计有独立 `RequestAudit.status` 的请求。样例只有第二条请求给出了整条请求的结论。
-- **字段统计**展示报告中的五类字段结论，另列本地缺失。样例有 12 项独立结论和 17 项缺失，合计 29 项。原始统计不一致时会同时展示按字段树复核的结果。
+- **请求审计**按请求计数。样例共有 3 次请求，2 次提供审计，1 次未提供。第二条请求明确给出「未审计」，因此计入「提供审计」。第三条只有编号和备注，计入「未提供审计」。
+- **请求统计**只统计有独立结论的请求。样例只有第二条请求提供了 `AuditRequest.status`。
+- **字段统计**展示五类独立字段结论，另列本地缺失。样例有 12 项独立结论和 17 项缺失，合计 29 项。1.0 文件中的原始统计与字段树不一致时会额外展示复核结果。
 - **问题清单**可同时按状态、平台和版本筛选。右侧平台菜单按问题组计数，筛选只影响清单，顶部统计始终覆盖全文件。样例的 23 项问题中有 17 项审计缺失，选中 `Demo` 后可见其中 14 项。
 - **展开问题**可按请求编号查看每次出现的值、预期值、说明和已有引用。平台、版本、请求名、问题层级、字段路径和引用位置、归属、状态及错误码都一致的问题合并展示。文件级异常及无法定位的引用单独列出。
 
-遇到异常可展开「审计数据提示」并切换到「原始报告」核对。未知版本只展示原始报告和提示，失效引用不会按 URL 猜配。
+遇到异常可展开「审计数据提示」查看具体位置。2.0 的某个节点损坏时，其他有效节点仍可查看。符合识别条件的更高版本会按已知字段读取。旧版 `_audit` 遇到未知版本时只展示原始报告和提示。
 
 ### 按平台和版本筛选
 
@@ -213,7 +215,7 @@ npm run check:package
 ```
 
 Press **F5** in VS Code to build and start the Extension Development Host,
-then open `test/fixtures/example.har` or `docs/examples/har-audit-1.0.har`.
+then open `test/fixtures/example.har` or `docs/examples/har-audit-2.0.example.har`.
 For a browser-only preview of the request list, serve the repository root
 on localhost after building and open `/test/preview/`. Use the Extension
 Development Host for clipboard operations and separate editor tabs.

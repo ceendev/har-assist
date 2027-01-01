@@ -2,6 +2,21 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.2.0
+
+- Read HAR Audit 2.0 from native HAR comments. Audit results follow their
+  entries, request headers and query parameters through reordering and deletion.
+  Standard HAR, Reqable and HAR Audit 1.0 remain supported.
+- Recalculate request and field totals, missing coverage, issues and platform
+  filters from the current capture. Inspect the original file declaration in
+  the raw report. A damaged comment leaves other results available.
+- Show the same request number in the list, Inspector and reports. Keep
+  original notes searchable and preserve precise numbers in detached views.
+- Load context, scripts and request body audits from their 2.0 locations.
+  User-triggered checks run in isolation and leave captured data unchanged.
+- Add the 2.0 specification, TypeScript definitions and two example captures
+  with expected results.
+
 ## 0.1.45
 
 - Link the README to the standalone HAR Audit 1.0 specification in

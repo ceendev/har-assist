@@ -10,6 +10,7 @@ function integer(value) {
 function displayIds(entries, requests, warn) {
     const ids = new Array(entries.length);
     const taken = new Set();
+    const reqable = new Map();
     function reserve(candidates, audit) {
         const counts = new Map();
         for (const id of candidates) if (id) counts.set(id, (counts.get(id) || 0) + 1);
@@ -20,6 +21,7 @@ function displayIds(entries, requests, warn) {
             } else if (!taken.has(id)) {
                 ids[i] = id;
                 taken.add(id);
+                if (!audit) reqable.set(id,i);
             }
         });
     }
@@ -34,12 +36,29 @@ function displayIds(entries, requests, warn) {
     if (entries.some(e => e?._id != null)) {
         reserve(entries.map(e => typeof e?._id === 'string' ? e._id.trim() : integer(e?._id)), false);
     }
-    let next = entries.length + 1;
+    // A partial Reqable export can claim the original number of a row
+    // without an ID. Fall back along that chain, preserving valid audit IDs.
+    for (let i = 0; i < ids.length; i++) {
+        let row = i;
+        while (row !== undefined && !ids[row]) {
+            const id = String(row + 1);
+            const previous = reqable.get(id);
+            if (previous === undefined && taken.has(id)) break;
+            ids[row] = id;
+            taken.add(id);
+            if (previous !== undefined) {
+                reqable.delete(id);
+                ids[previous] = undefined;
+            }
+            row = previous;
+        }
+    }
+    // A stable audit ID can occupy the original ordinal after reordering.
+    let next = 1;
     for (let i = 0; i < ids.length; i++) {
         if (ids[i]) continue;
-        let id = String(i + 1);
-        while (taken.has(id)) id = String(next++);
-        ids[i] = id;
+        while (taken.has(String(next))) next++;
+        ids[i] = String(next++);
     }
     return ids;
 }

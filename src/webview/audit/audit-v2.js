@@ -30,15 +30,27 @@ function readEntry(entry, warn) {
         }
         warn(path + ' 应为 JSON 对象字符串');
     }
-    const pairs = key => Array.isArray(request[key])
-        ? request[key].map((item,i) => read(item, '/' + key + '/' + i + '/comment')) : [];
-    return {
-        metadata: read(entry,'entry.comment'),
-        audit: read(request,'/comment'),
-        post: read(request.postData,'/postData/comment'),
-        headers: pairs('headers'),
-        queryString: pairs('queryString')
+    // A partially migrated capture may still contain ordinary HAR notes.
+    // Keep them as text without treating them as an audit or decoding twice.
+    const note = (node, decoded) => {
+        const text = decoded ? decoded.comment : node?.comment;
+        return typeof text === 'string' && text.trim() ? text : undefined;
     };
+    const metadata = read(entry,'entry.comment');
+    const audit = read(request,'/comment');
+    const post = read(request.postData,'/postData/comment');
+    const comments = {entry:note(entry,metadata), request:note(request,audit), extra:[]};
+    const text = note(request.postData,post);
+    if (text) comments.extra.push({title:'请求体备注', text});
+    function pairs(key, label) {
+        if (!Array.isArray(request[key])) return [];
+        return request[key].map((item,i) => {
+            const field = read(item, '/' + key + '/' + i + '/comment');
+            if (!field && note(item)) comments.extra.push({title:label + ' [' + i + '] · ' + item.name, text:note(item)});
+            return field;
+        });
+    }
+    return {metadata, audit, post, comments, headers:pairs('headers','请求头'), queryString:pairs('queryString','参数')};
 }
 
 module.exports = { declaration, readEntry };

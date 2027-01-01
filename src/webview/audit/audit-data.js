@@ -33,6 +33,12 @@ const statusText = {
     passed: '通过', failed: '未通过', unaudited: '未审计', unauditable: '无法审计', error: '审计异常'
 };
 const validStatus = value => typeof value === 'string' && own(statusText, value);
+const hasVerdict = (file, audit) => validStatus(audit?.status) && (!file.v2 || !file.invalid.has(audit));
+function issueSource(issue, request) {
+    const audit = issue.node ? issue.node.audit : request?.audit;
+    const code = issue.item?.code ?? audit?.code;
+    return {audit, code:typeof code === 'string' ? code : undefined};
+}
 // "missing" is a reader finding, never a valid HAR Audit 1.0 status.
 const label = key => key === 'missing' ? '审计缺失' : validStatus(key) ? statusText[key] : '—';
 function display(value) {
@@ -73,6 +79,7 @@ function childFields(node) {
     return node.children || auditChildren(node);
 }
 function tableChildren(node) {
+    if (node.mergedChildren) return node.mergedChildren;
     if (!node.children) return auditChildren(node);
     if (!node.audit?.children?.length && !node.wrapped) return node.children;
     // Keep the recorded order and count separate from the extra analysis.
@@ -84,6 +91,36 @@ function tableChildren(node) {
         }
     }
     return extra.length ? node.children.concat(extra) : node.children;
+}
+// Raw children were paired by matchBody. Pair the additional analysis by
+// same-name occurrence at each depth, keeping both original pointers intact.
+function mergeDerived(root) {
+    const stack = [[root, root.wrapped]];
+    while (stack.length) {
+        const [node, fallback] = stack.pop();
+        const extra = auditChildren(node).filter(child => child.derived);
+        const positions = new Map();
+        for (let i = extra.length - 1; i >= 0; i--) {
+            const {name} = extra[i];
+            if (!positions.has(name)) positions.set(name,[]);
+            positions.get(name).push(i);
+        }
+        for (const child of auditChildren(fallback)) {
+            if (!child.derived) continue;
+            const pos = positions.get(child.name)?.pop();
+            if (pos === undefined) {
+                extra.push(child);
+                continue;
+            }
+            const direct = extra[pos];
+            const useFallback = direct.uncovered && !child.uncovered;
+            const other = useFallback ? direct : child;
+            if (useFallback) extra[pos] = child;
+            other.shadowed = true;
+            if (auditChildren(other).length) stack.push([extra[pos],other]);
+        }
+        node.mergedChildren = node.children?.length ? node.children.concat(extra) : extra;
+    }
 }
 function groupsFor({response}, result) {
     // A response may supply display-only extensions even with no request audit.
@@ -138,13 +175,21 @@ function namedValues(file, items, key, valueKey) {
     return values;
 }
 
-function validateNode(a, path, warn) {
+function validateText(a, path, warn, keys) {
+    let valid = true;
+    for (const key of keys) {
+        if (own(a, key) && typeof a[key] !== 'string') {
+            warn(path + '/' + key + ' 应为文本');
+            valid = false;
+        }
+    }
+    return valid;
+}
+function validateNode(a, path, warn, extra = []) {
     if (!record(a)) { warn(path + ' 应为对象'); return; }
     if (own(a, 'status') && !validStatus(a.status)) warn(path + ' 的 status 无效');
     if (['unauditable','error'].includes(a.status) && !nonempty(a.information)) warn(path + ' 缺少原因 information');
-    for (const key of [...richFields, 'name', 'ownership']) {
-        if (own(a, key) && typeof a[key] !== 'string') warn(path + '/' + key + ' 应为文本');
-    }
+    validateText(a, path, warn, [...richFields, 'name', 'ownership', ...extra]);
 }
 function validateArray(obj, key, path, warn) {
     if (!own(obj, key)) return;
@@ -219,19 +264,19 @@ function inspectRequest(file, entry, index) {
     result.postFields = decoded ? decoded.post?.fields : ra?.postData;
     result.postBase = decoded ? '/postData/comment/fields' : '/_audit/postData';
     if (decoded) {
-        result.comments = { entry:metadata?.comment, request:ra?.comment, extra:[] };
-        if (nonempty(decoded.post?.comment)) {
-            result.comments.extra.push({title:'请求体备注', text:decoded.post.comment});
-        }
+        result.comments = decoded.comments;
+        validateText(metadata,'entry.comment',warn,['name','platform','platformVersion','comment']);
+        validateText(decoded.post,'/postData/comment',warn,['comment']);
         if (ra) {
             const before = result.warnings.length;
-            validateNode(ra,'/comment',warn);
+            validateNode(ra,'/comment',warn,['code','comment']);
             if (result.warnings.length > before) file.invalid.add(ra);
             validateURL(ra,'/comment',warn);
         }
         validateArray(decoded.post, 'fields', '/postData/comment', warn);
     } else validateLegacyRequest(file, result, warn);
-    if (validStatus(ra?.status)) {
+    const requestVerdict = hasVerdict(file,ra);
+    if (requestVerdict) {
         file.requestCounts[countKey(ra.status)]++;
         if (ra.status !== 'passed') result.issues.push({ status:ra.status, entry, index });
     }
@@ -242,16 +287,19 @@ function inspectRequest(file, entry, index) {
         const { audit, pointer } = node;
         result.fields.set(pointer, node);
         const before = result.warnings.length;
-        validateNode(audit, pointer, warn);
+        validateNode(audit, pointer, warn, decoded ? ['code','comment'] : []);
         validateArray(audit, 'children', pointer, warn);
         if (result.warnings.length > before) file.invalid.add(audit);
-        if (decoded && (file.invalid.has(audit) || !hasAnnotation(audit))) node.uncovered = true;
     }
+    if (decoded) checkCoverage(result.fields, file.invalid);
     alignObserved(result, file.hasReport);
+    if (decoded) {
+        for (const node of result.fields.values()) if (node.wrapped) mergeDerived(node);
+    }
 
     // Keep independent findings even if their raw data was not captured.
     // Only suppress a 2.0 fallback matched to the very same recorded field.
-    let provided = decoded ? validStatus(ra?.status) : record(ra);
+    let provided = decoded ? requestVerdict : record(ra);
     for (const node of result.fields.values()) {
         if (node.uncovered || (decoded && node.shadowed)) continue;
         provided = true;
@@ -266,10 +314,16 @@ function inspectRequest(file, entry, index) {
     if (result.provided || file.hasReport) return result;
 }
 
-// A matching name or preserved note alone supplies no audit evidence.
-function hasAnnotation(audit) {
-    return own(audit,'status') || own(audit,'expected') || list(audit.children).some(record) ||
-        nonempty(audit.ownership) || richFields.some(key => nonempty(audit[key]));
+// The map is in pre-order. Validate leaves first so a chain of empty
+// wrappers or notes cannot make an observed field look covered.
+function checkCoverage(fields, invalid) {
+    for (const node of [...fields.values()].reverse()) {
+        const {audit} = node;
+        const annotated = own(audit,'status') || own(audit,'expected') || nonempty(audit.ownership) ||
+            richFields.some(key => nonempty(audit[key])) || auditChildren(node).some(child =>
+                !child.uncovered || (!invalid.has(child.audit) && nonempty(child.name) && own(child.audit,'value')));
+        if (invalid.has(audit) || !annotated) node.uncovered = true;
+    }
 }
 
 // Use the same validated field map as the Inspector. Pair indices distinguish
@@ -352,11 +406,16 @@ function inspectDeclaration(file) {
     const report = file.report;
     const warn = message => file.warnings.push(message);
     const before = file.warnings.length;
-    validateNode(report, 'log.comment', warn);
+    validateNode(report, 'log.comment', warn, ['id','startedDateTime','endedDateTime','comment']);
     if (file.warnings.length > before) file.invalid.add(report);
+    if (own(report,'producer')) {
+        if (!record(report.producer) || !nonempty(report.producer.name)) warn('log.comment/producer/name 应为有效文本');
+        validateText(report.producer,'log.comment/producer',warn,['version']);
+    }
     validateArray(report,'errors','log.comment',warn);
     list(report.errors).forEach((item,i) => {
         if (!record(item)) return;
+        if (!validateText(item, 'log.comment/errors/' + i, warn, ['code'])) return;
         if (!nonempty(item.information)) {
             warn('log.comment/errors/' + i + ' 缺少异常详情');
             return;
@@ -406,7 +465,7 @@ function inspectLog(log) {
 }
 
 module.exports = {
-    record, list, own, statusText, validStatus, label, display, displayValue, fieldValue,
+    record, list, own, statusText, validStatus, hasVerdict, issueSource, label, display, displayValue, fieldValue,
     groupsFor, pathRows, formParams, childFields, tableChildren, fieldLocation, inspectLog, countKey,
     parseAuditJSON, readCapture, stringify
 };

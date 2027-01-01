@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { display, displayValue, fieldValue, label, tableChildren, validStatus } = require('./audit-data');
+const { display, displayValue, fieldValue, label, tableChildren, hasVerdict } = require('./audit-data');
 const { markDerived } = require('./audit-ui');
 const { renderNoteCell } = require('./audit-hover');
 const { element } = require('../dom');
@@ -108,7 +108,7 @@ function renderTable(container, nodes, scope) {
         for (const text of [a.description, a.inputs, a.algorithm, a.information]) {
             renderNoteCell(row.insertCell(), text, context);
         }
-        const status = node.missing ? 'missing' : validStatus(a.status) ? a.status : '';
+        const status = node.missing ? 'missing' : hasVerdict(scope.file,a) ? a.status : '';
         const result = element('span', 'audit-verdict', label(status));
         result.dataset.status = status;
         row.insertCell().append(result);

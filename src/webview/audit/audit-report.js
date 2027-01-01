@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { record, own, display, displayValue, fieldValue, statusText, validStatus, countKey, label, fieldLocation, stringify } = require('./audit-data');
+const { record, own, display, displayValue, fieldValue, statusText, hasVerdict, issueSource, countKey, label, fieldLocation, stringify } = require('./audit-data');
 const { element } = require('../dom');
 const { setupPlatformFilter } = require('../toolbar/platform-filter');
 const { icon, button, markDerived, appendRich, warnings, verdict, stats, sourceView } = require('./audit-ui');
@@ -9,7 +9,7 @@ function reportHeader(file, report) {
     const header = element('header', 'report-header');
     const title = element('div','report-title');
     title.append(icon('report'), element('h2','',typeof report.name === 'string' && report.name.trim() ? report.name : '审计报告'));
-    if (file.v2 && validStatus(report.status)) title.append(verdict(report.status));
+    if (file.v2 && hasVerdict(file,report)) title.append(verdict(report.status));
     if (report.version) title.append(element('span','report-version','HAR Audit ' + display(report.version)));
     header.append(title);
     const meta = element('dl','report-meta');
@@ -83,7 +83,7 @@ function groupIssues(file) {
         const path = node ? fieldLocation(request,node).path : request ? '整条请求' : display(item?.pointer ?? item?.code);
         const owner = node?.audit?.ownership;
         const derived = !!node?.derived;
-        const code = item?.code ?? (node ? node.audit : request?.audit)?.code;
+        const {code} = issueSource(issue,request);
         // Never guess matches for file errors, bad pointers or anonymous requests.
         const key = request && named && JSON.stringify([
             request.platform, request.platformVersion, name, level, path, issue.pointer, derived, owner, status, code
@@ -101,13 +101,12 @@ function groupIssues(file) {
 
 function occurrence(file, {issue,request}) {
     const {entry,item,node,pointer} = issue;
-    const audit = node ? node.audit : request?.audit;
+    const {audit, code} = issueSource(issue,request);
     const hit = element('article','issue-occurrence');
     const heading = element('div','occurrence-meta');
     if (request) heading.append(element('strong','','#' + request.displayId));
     const id = file.v2 ? undefined : item?.requestId ?? request?.audit?.id;
     if (id != null) heading.append(element('code','',display(id)));
-    const code = item?.code ?? audit?.code;
     if (code != null) heading.append(element('code','issue-code',display(code)));
     if (heading.childElementCount) hit.append(heading);
     if (pointer || item?.pointer != null) hit.append(element('code','audit-pointer',display(pointer || item.pointer)));

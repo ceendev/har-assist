@@ -585,3 +585,93 @@ test('an empty direct field can fall back to valid $body evidence, without suppr
     assert.equal(first.issues[0].node,sku);
     assert.equal(file.missing.length,25);
 });
+
+test('2.0 only counts groups with actual analysis, ignoring empty, invalid and note-only descendants', () => {
+    const log = sampleV2('context-only');
+    const header = log.entries[0].request.headers[0];
+    for (const child of [{}, {comment:'原备注'}, {children:[{name:'x',comment:'原备注'}]},
+        {name:'x',value:1,status:'invalid'}, {children:[{status:'error'}]}]) {
+        header.comment = JSON.stringify({children:[child]});
+        const file = readLog(log);
+        assert.equal(file.missing.length,29,header.comment);
+        assert.equal(file.requests[0].provided,false,header.comment);
+    }
+    for (const child of [{name:'parts',children:[{name:'port',status:'passed'}]}, {name:'port',value:0}]) {
+        header.comment = JSON.stringify({children:[child]});
+        const file = readLog(log);
+        assert.equal(file.missing.length,28);
+        assert.equal(file.requests[0].provided,true);
+    }
+});
+
+test('2.0 merges derived body children recursively and uses the same conclusions in the tree and both reports', () => {
+    const log = sampleV2('context-only');
+    const post = log.entries[0].request.postData;
+    post.text = '{"sku":"raw"}';
+    post.comment = JSON.stringify({fields:[
+        {name:'$body',children:[{name:'sku',children:[
+            {name:'part',status:'failed',children:[{name:'size',status:'failed'},{name:'color',status:'unaudited'}]},
+            {name:'mark',status:'failed'}, {name:'mark',status:'passed'}
+        ]}]},
+        {name:'sku',children:[
+            {name:'part',status:'passed',children:[{name:'size',status:'passed'}]},
+            {name:'mark',comment:'原备注'}
+        ]}
+    ]});
+    const file = readLog(log);
+    const first = file.requests[0];
+    const [sku] = tableChildren(first.groups.request[0]);
+    const children = tableChildren(sku);
+    const values = rows => rows.map(n => [n.name,n.audit.status]);
+    assert.deepEqual(values(children),[['part','passed'],['mark','failed'],['mark','passed']]);
+    assert.deepEqual(values(tableChildren(children[0])),[['size','passed'],['color','unaudited']]);
+    assert.deepEqual(file.summary,{requests:3,passed:3,failed:1,unaudited:1,unauditable:0,errors:0});
+    assert.equal(first.counts.failed,1);
+    assert.deepEqual(file.issues.map(i=>i.node.name),['color','mark']);
+    assert.deepEqual(first.issues.map(i=>i.node.name),['color','mark']);
+    assert.equal(first.comments.extra[0].text,'原备注');
+});
+
+test('display IDs preserve original row numbers when partial Reqable IDs collide and always reserve valid audit IDs', () => {
+    const entries = ids => ids.map(_id => ({request:{},_id}));
+    for (const [ids,expected] of [
+        [[2,undefined],['1','2']],
+        [[2,3,undefined,88],['1','2','3','88']],
+        [[2,1,undefined],['2','1','3']],
+        [[7,7,undefined],['1','2','3']]
+    ]) {
+        assert.deepEqual(readLog({entries:entries(ids)}).displayIds,expected);
+    }
+    const log = sampleV2('context-only');
+    const [first,second,third] = log.entries;
+    first.comment = '{"id":2}';
+    delete second.comment;
+    delete third.comment;
+    assert.deepEqual(readLog(log).displayIds,['2','1','3']);
+    third._id = '1';
+    assert.deepEqual(readLog(log).displayIds,['2','3','1']);
+});
+
+test('2.0 flags wrong property types and omits invalid conclusions without dropping valid siblings', () => {
+    const log = sampleV2('context-only');
+    const entry = log.entries[0];
+    log.comment = JSON.stringify({engine:'AUDITHAR',version:'2.0',producer:{name:5},comment:false,
+        errors:[{code:9,information:'Bad code'},{code:'IO',information:'Read error'}]});
+    entry.comment = JSON.stringify({id:5,platform:[],platformVersion:0,comment:false});
+    entry.request.comment = JSON.stringify({status:'error',url:{host:{status:'passed'}}});
+    entry.request.postData.comment = '{"comment":false}';
+    entry.request.headers[0].comment = '{"status":"passed","code":54,"comment":1}';
+    entry.request.headers[1].comment = '{"status":"unauditable","information":""}';
+    const file = readLog(log);
+    const messages = file.warnings.join('\n');
+    for (const path of ['log.comment/producer/name','log.comment/comment','errors/0/code','entry.comment/platform ',
+        'entry.comment/platformVersion','entry.comment/comment','/postData/comment/comment','headers/0/comment/code',
+        'headers/0/comment/comment','/comment 缺少原因','headers/1/comment 缺少原因']) assert.ok(messages.includes(path),path);
+    assert.deepEqual(file.issues.map(i => i.item?.code),['IO']);
+    assert.equal(file.summary.passed,1);
+    assert.equal(file.missing.length,28);
+    assert.equal(file.requestCounts.errors,0);
+    assert.equal(file.requests[0].provided,true);
+    entry.request.comment = '{"status":"error"}';
+    assert.equal(readLog(log).requests[0].provided,false);
+});

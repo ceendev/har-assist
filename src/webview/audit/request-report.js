@@ -1,5 +1,5 @@
 /* eslint-env browser */
-const { display, displayValue, fieldValue, own, statusText, label, fieldLocation } = require('./audit-data');
+const { display, displayValue, fieldValue, own, statusText, label, fieldLocation, hasVerdict, issueSource } = require('./audit-data');
 const { element } = require('../dom');
 const { icon, button, markDerived, appendRich, warnings, verdict, stats } = require('./audit-ui');
 const { setupReportWindow } = require('./report-window');
@@ -39,7 +39,9 @@ function reportHeading(dialog, content, file, result) {
     const meta = element('div', 'audit-meta');
     const platformLabel = [platform, platformVersion].filter(Boolean).join(' ');
     const requestIssue = result.issues.find(issue => !issue.node);
-    if (audit?.status === 'passed' || (requestIssue && result.issues.length + result.missing.length > 1)) meta.append(verdict(audit.status));
+    if (hasVerdict(file,audit) && (audit.status === 'passed' || (requestIssue && result.issues.length + result.missing.length > 1))) {
+        meta.append(verdict(audit.status));
+    }
     if (platformLabel) meta.append(element('span', 'report-platform', platformLabel));
     const close = button('audit-close', '', closeReport);
     close.setAttribute('aria-label', '关闭报告');
@@ -56,7 +58,7 @@ function reportHeading(dialog, content, file, result) {
     property(properties, 'URL', url);
     if (name) property(properties, '请求名称', name);
     if (!file.v2 && typeof audit?.id === 'string') property(properties, '审计 ID', audit.id);
-    if (file.v2 && audit?.code) property(properties, '错误码', display(audit.code));
+    if (file.v2 && typeof audit?.code === 'string' && audit.code) property(properties, '错误码', audit.code);
     if (platformLabel) property(properties, '平台', platformLabel);
     const scope = {file, entry, audit};
     if (audit?.description) property(properties, '描述', audit.description, scope);
@@ -81,7 +83,7 @@ function reportHeading(dialog, content, file, result) {
 
 function issueDetails(parent, file, issue, data) {
     const {node, entry, pointer} = issue;
-    const audit = node ? node.audit : file.requests[issue.index]?.audit;
+    const {audit, code} = issueSource(issue,file.requests[issue.index]);
     const scope = {file, entry, node, audit};
     if (node) {
         const values = element('dl', 'todo-comparison');
@@ -90,7 +92,7 @@ function issueDetails(parent, file, issue, data) {
         parent.append(values);
     }
     const details = element('dl', 'report-properties');
-    if (file.v2 && audit?.code) property(details, '错误码', display(audit.code));
+    if (file.v2 && code) property(details, '错误码', code);
     for (const [key,title] of [['information','补充信息'], ['description','描述'], ['inputs','输入'], ['algorithm','算法']]) {
         if ((!node && key !== 'information') || !audit?.[key]) continue;
         property(details, title, audit[key], scope);
@@ -111,8 +113,8 @@ function todoRow(file, result, issue, index, columns) {
         if (own(node.audit, 'expected')) data.expected = displayValue(node.audit.expected);
         if (node.audit?.ownership) data.owner = display(node.audit.ownership);
     }
-    const code = (node ? node.audit : result.audit)?.code;
-    if (file.v2 && typeof code === 'string') data.code = code;
+    const {code} = issueSource(issue,result);
+    if (file.v2 && code) data.code = code;
     const body = element('tbody', 'audit-issue');
     body.dataset.status = status;
     const row = body.insertRow();
