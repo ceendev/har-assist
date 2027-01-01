@@ -50,7 +50,7 @@
 .audit-table td:nth-child(2), .audit-table td:nth-child(3) {
     font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums;
 }
-.audit-cell-note, .audit-cell-json {
+.audit-cell-note {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
     max-height: 4.65em; overflow: hidden;
 }
@@ -67,7 +67,6 @@
     border-radius: 5px; box-shadow: 0 3px 12px var(--vscode-widget-shadow, #0003);
 }
 .audit-hover > .audit-fragment { max-height: none; }
-.audit-hover-json { font-family: var(--vscode-editor-font-family, monospace); }
 .audit-resizer { cursor: col-resize; position: absolute; width: 8px; right: -1px; inset-block: 0; touch-action: none; }
 
 /* Shared by the main editor and standalone audit tables. Keep the full hit

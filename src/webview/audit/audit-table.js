@@ -1,7 +1,7 @@
 /* eslint-env browser */
-const { display, displayValue, label, tableChildren, validStatus } = require('./audit-data');
+const { display, displayValue, fieldValue, label, tableChildren, validStatus } = require('./audit-data');
 const { markDerived } = require('./audit-ui');
-const { renderNoteCell, renderValueCell } = require('./audit-hover');
+const { renderNoteCell } = require('./audit-hover');
 const { element } = require('../dom');
 
 const columns = [
@@ -98,7 +98,10 @@ function renderTable(container, nodes, scope) {
             for (let i = children.length - 1; i >= 0; i--) stack.push({node: children[i], depth: depth + 1});
         } else name.classList.add('audit-leaf');
         name.append(element('span', '', display(node.name)));
-        renderValueCell(row.insertCell(),node);
+        // Only captured JSON members replace the parent value. An audit may
+        // also expand a scalar, whose original text must remain visible.
+        const group = node.rawJSON !== undefined && node.children?.length;
+        row.insertCell().textContent = group ? '-' : fieldValue(node);
         row.insertCell().textContent = displayValue(a.expected);
         row.insertCell().textContent = display(a.ownership);
         const context = { ...scope, node, audit:node.audit };

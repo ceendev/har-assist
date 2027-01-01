@@ -42,7 +42,7 @@ function display(value) {
     return typeof value === 'string' ? value : stringify(value);
 }
 function displayValue(value) {
-    if (typeof value === 'string' && (isNumber(value) || ['true','false','null','—'].includes(value))) return JSON.stringify(value);
+    if (typeof value === 'string' && (isNumber(value) || ['true','false','null','-','—'].includes(value))) return JSON.stringify(value);
     return display(value);
 }
 function fieldValue(node) {

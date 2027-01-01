@@ -40,8 +40,9 @@ and interactive checks.
   Hover over descriptions, inputs, algorithms and additional information to read
   full notes and interact with rendered HTML.
 - A light teal background identifies child fields derived by the audit in
-  field trees and reports. Captured JSON objects and arrays show their original
-  text in the value column. Hover over a long value to read or copy it in full.
+  field trees and reports. In a request body, JSON objects and arrays with
+  members show `-` in the value column. Expand the row to read each member.
+  A string keeps its captured value even when the audit adds child fields.
 - With a file report, **审计缺失** marks captured fields without matching audit
   information. **未审计** is an explicit decision from the producer. Both the
   Inspector and detached editors build the body tree from `request.postData`.
@@ -124,7 +125,7 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 2. 点第一行「报告」列的「6 项」查看本次请求的统计和待办。第二行重试有 14 项待办。第三行未提供审计，仍可查看本地发现的 3 项缺失。普通 HAR 隐藏报告列。
 3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。编号取自 `log.entries` 的原始顺序，从 1 开始，在当前文件内唯一，筛选后保持不变。报告引用仍使用生产者写入的 `RequestAudit.id`。
 4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
-5. 选择「请求体 → 审计」。`order` 的「值」显示抓包中的 JSON，悬停可查看、选取和复制全文。原始字段 `order.quantity` 保留原底色。`amount` 下的 `unitPrice` 和 `quantity` 是审计额外解析的子字段，两行都用**淡青色底纹**标出。
+5. 选择「请求体 → 审计」。`order` 是一个对象，「值」列显示 `-`，展开后可逐行查看原始字段。`order.quantity` 保留原底色。`amount` 保留原值 `90`，其下的 `unitPrice` 和 `quantity` 是审计额外解析的子字段，两行都用**淡青色底纹**标出。
 6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击「审计」按钮所在的标题栏可在独立标签页查看审计树。JSON、文本、Hex 等模式仍查看原始正文。
 
 ![订单金额的原始值为 90，复核结果为 100，淡青色标出审计解析的单价和数量](https://raw.githubusercontent.com/ceendev/har-assist/ceen/docs/images/har-audit-1.0.png)
@@ -146,7 +147,7 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Har Assist 只读�
 | 对象或数组仅用于组织子字段 | 结论显示 `—` | 逐个检查子项，父级不重复计数 |
 | 文件未保存正文 | 不从审计树生成正文 | 保留报告中的结论，无法推断未记录的正文还有哪些字段 |
 
-Inspector 和独立正文页使用同一份字段列表。请求体的顶层字段取自 `request.postData`。对象和数组保留原始 JSON 文本，包括键的顺序、重复键和大整数。原生子字段、数组元素和 URL 路径段保留原底色。
+Inspector 和独立正文页使用同一份字段列表。请求体的顶层字段取自 `request.postData`。有成员的 JSON 对象和数组在「值」列显示 `-`，折叠后也保持不变。空对象和空数组显示 `{}` 和 `[]`，内容恰好为短横线的字符串显示 `"-"`。可在「文本」模式查看完整正文。原生子字段、数组元素和 URL 路径段保留原底色。
 
 从 0.1.42 起，已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。额外子字段不会增加本地缺失数。原始 `log._audit`、请求审计和各项引用保持不变。
 
@@ -245,7 +246,24 @@ interface RequestAudit {
 - Cookie 通过实际存在的 `Cookie` 请求头审计，单个 Cookie 可以是子节点。不在 `entry` 本身、原始 `postData`、`params[]`、`cookies[]` 或 `response` 中挂载审计。响应可作为输入。没有对应原始元素时不伪造头或查询参数。
 - 计算说明及脚本引用写在 `algorithm`。实测值、补充说明分别使用 `value`、`information`。无需额外的 `actual`、`message`、`encrypt` 或 `decrypt` 字段。
 
-例如，这两个查询参数在展示和统计时各自保留结论。
+**复合字段示例**　假设原始正文包含 `{"disk":"25/64"}`。如果需要分别展示可用空间和总容量，生产者可以在 `request._audit.postData` 中写入以下节点。
+
+```json
+{
+  "name": "disk",
+  "value": "25/64",
+  "ownership": "复合字段",
+  "status": "unaudited",
+  "children": [
+    { "name": "available", "value": 25, "description": "可用空间（MiB）" },
+    { "name": "total", "value": 64, "description": "总容量（MiB）" }
+  ]
+}
+```
+
+父行显示 `25/64`，展开后两条子项带有淡青色底纹。示例中只有父行有独立结论，计入一项「未审计」。`ownership` 仅用于标注归属。省略 `children` 时，查看器保留原字符串，不根据斜杠或算法说明自行拆分。
+
+**同名参数示例**　下面两个查询参数在展示和统计时各自保留结论。
 
 ```json
 [

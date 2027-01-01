@@ -2,6 +2,14 @@
 
 All notable changes to Har Assist are documented here.
 
+## 0.1.43
+
+- Show `-` for request body objects and arrays whose members already appear
+  as rows in the Inspector and detached body tabs. Empty objects and arrays
+  remain visible as `{}` and `[]`. Report details keep the full JSON.
+- Keep a scalar's original value visible when an audit adds child fields.
+  A literal hyphen string appears as `"-"` to distinguish it from a group.
+
 ## 0.1.42
 
 - Highlight child fields derived by the audit in light teal across the

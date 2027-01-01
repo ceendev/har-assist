@@ -269,7 +269,7 @@ test('audited bodies distinguish computed children from captured fields in Inspe
         assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'),names);
         assert.deepEqual(cells(viewer,'th'), labels);
         if (source === 'request') {
-            assert.equal(viewer.querySelector('tbody tr:first-child td:nth-child(2)').textContent,JSON.stringify(body.order));
+            assert.equal(viewer.querySelector('tbody tr:first-child td:nth-child(2)').textContent,'-');
             assert.deepEqual(cells(viewer,'tbody tr:last-child td'),['unsent','false','—','—','—','—','—','—','审计缺失']);
             assert.deepEqual(cells(viewer,'tbody tr:nth-child(4) td').slice(1,4),['87','100','复合字段']);
             assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:first-child'), ['unitPrice','quantity']);
@@ -281,6 +281,7 @@ test('audited bodies distinguish computed children from captured fields in Inspe
             ui.click(parent + '.har-body-viewer [aria-label="展开或折叠 extra"]');
             ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
             assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order']);
+            assert.equal(viewer.querySelector('tbody tr:first-child td:nth-child(2)').textContent,'-');
             ui.click(parent + '.har-body-viewer [data-depth="0"] .audit-toggle');
             assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'),names.slice(0,-1));
         }
@@ -292,7 +293,7 @@ test('audited bodies distinguish computed children from captured fields in Inspe
         assert.deepEqual(cells(tab.query('#body-editor'),'th'), labels);
         assert.deepEqual(cells(tab.query('#body-editor'),'td:first-child'), names);
         if (source === 'request') {
-            assert.equal(tab.query('tbody tr:first-child td:nth-child(2)').textContent,JSON.stringify(body.order));
+            assert.equal(tab.query('tbody tr:first-child td:nth-child(2)').textContent,'-');
             assert.equal(tab.query('tbody tr:last-child td:last-child').textContent,'审计缺失');
             assert.equal(tab.query('tbody tr:nth-child(4) td:nth-child(2)').textContent,'87');
             assert.deepEqual(cells(tab.query('#body-editor'), 'tr[aria-description="审计解析的子字段"] td:first-child'), ['unitPrice','quantity']);
@@ -305,7 +306,7 @@ test('audited bodies distinguish computed children from captured fields in Inspe
     assert.equal(ui.query('.response-panel [data-body-mode="audit"]'),null);
 });
 
-test('nested values keep the captured JSON text and only extra analysis follows the original children', async t => {
+test('JSON groups show a dash in the body tree while reports keep the full captured JSON', async t => {
     const product = '{"id":9223372036854775807,"label":"<b>copy me</b>"}';
     const items = '[ ' + product + ', null ]';
     const payload = '{ "items":' + items + ', "rank":1, "rank":2 }';
@@ -326,16 +327,12 @@ test('nested values keep the captured JSON text and only extra analysis follows 
     assert.deepEqual(cells(table,'tbody td:first-child'),['payload','items','[0]','id','label','source','[1]','rank','rank','kind']);
     assert.deepEqual(cells(table,'tr[aria-description="审计解析的子字段"] td:first-child'),['source','kind']);
     assert.deepEqual(cells(table,'tbody td:nth-child(2)'),[
-        payload,items,product,'9223372036854775807','<b>copy me</b>','parsed','null','1','2','parsed'
+        '-','-','-','9223372036854775807','<b>copy me</b>','parsed','null','1','2','parsed'
     ]);
     assert.equal(table.querySelector('b'),null);
     const value = table.tBodies[0].rows[0].cells[1];
     value.dispatchEvent(new ui.window.MouseEvent('mouseover',{bubbles:true}));
     await new Promise(resolve => setTimeout(resolve,350));
-    const preview = ui.query('.audit-hover[aria-label="值"]');
-    assert.equal(preview?.textContent,payload);
-    assert.equal(preview.querySelector('b'),null);
-    ui.window.document.dispatchEvent(new ui.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
     assert.equal(ui.query('.audit-hover'),null);
     ui.click('.request-items [index="0"] .audit-report-button');
     ui.click('.audit-issue[data-status="failed"] .todo-toggle');
@@ -344,6 +341,27 @@ test('nested values keep the captured JSON text and only extra analysis follows 
     const panel = await openSide(t,ui,'audit');
     panel.click('.audit-issue[data-status="failed"] .issue-toggle');
     assert.equal(panel.query('.issue-compare code').textContent,payload);
+});
+
+test('only actual JSON containers with members hide their values and composite strings expand only with audit children', async t => {
+    const item = entry('{"meta":{"gcd":{"net":123,"retries":0}},"disk":"25/64","object":{},"array":[],"marker":"-"}', '', 'application/octet-stream');
+    const disk = {name:'disk',ownership:'复合字段',status:'unaudited',algorithm:'available/total'};
+    item.request._audit = {id:'demo',name:'Read',postData:[disk]};
+    const second = JSON.parse(JSON.stringify(item));
+    second.request._audit.id = 'detailed';
+    second.request._audit.postData[0].children = [{name:'available',value:25},{name:'total',value:64}];
+    const ui = await showLog(t,{entries:[item,second]});
+    const table = auditedBody(ui);
+    assert.deepEqual(cells(table,'tbody td:first-child'),['meta','gcd','net','retries','disk','object','array','marker']);
+    assert.deepEqual(cells(table,'tbody td:nth-child(2)'),['-','-','123','0','25/64','{}','[]','"-"']);
+    assert.equal(table.querySelector('[aria-label="展开或折叠 disk"]'),null);
+    ui.click('.request-items [index="1"]');
+    ui.click('.request-panel [data-body-mode="audit"]');
+    const detailed = ui.query('.request-panel .har-body-viewer .audit-table');
+    assert.deepEqual(cells(detailed,'tbody td:nth-child(2)'),['-','-','123','0','25/64','25','64','{}','[]','"-"']);
+    assert.deepEqual(cells(detailed,'tr[aria-description="审计解析的子字段"] td:first-child'),['available','total']);
+    ui.click('[aria-label="展开或折叠 disk"]');
+    assert.deepEqual(cells(detailed,'tbody tr:not([hidden]) td:nth-child(2)'),['-','-','123','0','25/64','{}','[]','"-"']);
 });
 
 test('response tables leave captured JSON children unmarked and distinguish nested header and content analysis', async t => {
