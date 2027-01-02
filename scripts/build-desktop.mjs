@@ -13,6 +13,7 @@ for (const name of ['web', 'licenses', 'LICENSE.md', 'THIRD_PARTY_NOTICES.md']) 
 await cp('desktop/app', output, {recursive:true});
 await cp('src/cli/browser/page.js', join(output, 'page.js'));
 await writeFile(join(output, 'package.json'), JSON.stringify({
+    desktopName:'harcat-desktop.desktop',
     name:'harcat-desktop', productName:'Harcat', version:pkg.version, main:'main.js',
     description:pkg.description, author:'CeenDev', homepage:pkg.homepage,
     license:pkg.license, repository:pkg.repository

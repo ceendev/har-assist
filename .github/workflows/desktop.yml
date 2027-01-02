@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel, windows-2025, ubuntu-24.04]
+        os: [macos-15, macos-26-intel, windows-2025, ubuntu-24.04]
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:

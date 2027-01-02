@@ -46,6 +46,7 @@ linux:
   target: [deb, rpm, AppImage]
   artifactName: Harcat-${version}-linux-${arch}.${ext}
   executableName: harcat-desktop
+  syncDesktopName: true
   executableArgs: ["%F"]
   category: Development
   maintainer: CeenDev <325867239+ceendev@users.noreply.github.com>
