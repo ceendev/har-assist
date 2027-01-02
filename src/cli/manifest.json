@@ -1,6 +1,6 @@
 {
   "name": "@suminwell/harcat",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "View HAR files in a local or remote browser, list HTTP requests and inspect HAR Audit 1.0 and 2.0 reports from the command line.",
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/ceendev/harcat",

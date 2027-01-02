@@ -56,13 +56,13 @@ function requestCoverage(file) {
     return section;
 }
 
-function summarySection(title, values, description, requests = false, missing = 0) {
+function summarySection(title, values, description, requests = false, missing) {
     const section = element('section','report-summary ' + (requests ? 'request-summary' : 'field-summary'));
     const heading = element('header');
     heading.append(element('h3','',title));
     const numbers = Object.keys(statusText).map(key => values?.[countKey(key)]);
     if (numbers.every(n => Number.isSafeInteger(n) && n >= 0)) {
-        const count = numbers.reduce((a,b) => a + b,missing);
+        const count = numbers.reduce((a,b) => a + b,missing ?? 0);
         heading.append(element('span','audit-muted',requests ? '有独立结论 ' + count + ' 次' : '共 ' + count + ' 项'));
     }
     section.append(heading,stats(values,description,missing));
@@ -206,8 +206,7 @@ function issueList(file) {
         table.append(row);
         return row;
     });
-    const options = ['all','failed','unaudited','unauditable','error'];
-    if (file.missing.length) options.push('missing');
+    const options = ['all','failed','unaudited','unauditable','error','missing'];
     const empty = element('div','issue-empty','没有符合筛选条件的问题');
     let active = 'all';
     const matches = setupPlatformFilter(groups.map(group => group.request),filter,platform);

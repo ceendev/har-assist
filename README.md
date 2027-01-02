@@ -11,7 +11,7 @@
 Open a `.har` file to inspect requests and responses in a read-only editor.
 Harcat can open large captures that exceed VS Code's text-document size limit.
 
-Harcat 0.2.4 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
+Harcat 0.2.5 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
 comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
 Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
 
@@ -198,6 +198,8 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Harcat 只读展示
 | 对象或数组仅用于组织子字段 | 结论显示 `—` | 逐个检查子项，父级不重复计数 |
 | 文件未保存正文 | 不从审计树生成正文 | 保留报告中的结论，无法推断未记录的正文还有哪些字段 |
 
+启用缺失检查后，文件报告和单条请求报告的「字段统计」都会显示「审计缺失」，即使计数为 0。文件报告的问题清单中，缺失数为 0 时对应的筛选按钮会置灰。
+
 Inspector 和独立正文页使用同一份字段列表。请求体的顶层字段取自 `request.postData`。有成员的 JSON 对象和数组在「值」列显示 `-`，折叠后也保持不变。空对象和空数组显示 `{}` 和 `[]`，内容恰好为短横线的字符串显示 `"-"`。可在「文本」模式查看完整正文。原生子字段、数组元素和 URL 路径段保留原底色。
 
 已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。额外子字段不会增加本地缺失数。Harcat 不会改写原文件。
@@ -228,7 +230,7 @@ Inspector 和独立正文页使用同一份字段列表。请求体的顶层字�
 ![示例报告的三张请求审计卡片、请求统计、字段统计和问题清单](docs/images/har-audit-2.0-report.png)
 
 - **请求审计**按请求计数。样例共有 3 次请求，2 次提供审计，1 次未提供。第二条请求明确给出「未审计」，因此计入「提供审计」。第三条只有编号和备注，计入「未提供审计」。
-- **请求统计**只统计有独立结论的请求。样例只有第二条请求提供了 `AuditRequest.status`。
+- **请求统计**只统计整条请求的独立结论。2.0 文件从 `request.comment` 解码后的 `status` 读取该结论。若所有请求都只提供字段结论，这五项计数就都是 0。样例只有第二条请求提供了 `AuditRequest.status`。
 - **字段统计**展示五类独立字段结论，另列本地缺失。样例有 12 项独立结论和 17 项缺失，合计 29 项。1.0 文件中的原始统计与字段树不一致时会额外展示复核结果。
 - **问题清单**可同时按状态、平台和版本筛选。右侧平台菜单按问题组计数，筛选只影响清单，顶部统计始终覆盖全文件。样例的 23 项问题中有 17 项审计缺失，选中 `Demo` 后可见其中 14 项。
 - **展开问题**可按请求编号查看每次出现的值、预期值、说明和已有引用。平台、版本、请求名、问题层级、字段路径和引用位置、归属、状态及错误码都一致的问题合并展示。文件级异常及无法定位的引用单独列出。
@@ -277,7 +279,7 @@ for versioning, verification and retries.
 ## License and attribution
 
 Harcat is released under GPL-3.0 and retains the original project's license
-and copyright notices. See the [source for 0.2.4](https://github.com/ceendev/harcat/tree/v0.2.4)
+and copyright notices. See the [source for 0.2.5](https://github.com/ceendev/harcat/tree/v0.2.5)
 and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The Harcat icon was created specifically for this project without using the

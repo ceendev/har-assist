@@ -70,14 +70,14 @@ function reportHeading(dialog, content, file, result) {
         content.lastElementChild.open = false;
     }
     const count = Object.values(result.counts).reduce((total, n) => total + n, result.missing.length);
-    if (!count) {
+    if (!count && !file.hasReport) {
         dialog.classList.add('request-only');
         return;
     }
     const summaryRow = element('section', 'report-field-summary');
     const caption = element('h3', '', '字段统计');
     caption.append(element('span', 'audit-muted', count + ' 项'));
-    summaryRow.append(caption, stats(result.counts, '字段统计', result.missing.length));
+    summaryRow.append(caption, stats(result.counts, '字段统计', file.hasReport ? result.missing.length : undefined));
     content.append(summaryRow);
 }
 

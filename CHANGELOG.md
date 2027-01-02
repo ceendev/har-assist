@@ -2,6 +2,14 @@
 
 All notable changes to Harcat are documented here.
 
+## 0.2.5
+
+- Show **审计缺失** even when the count is zero in file and request reports
+  whenever Harcat checks field coverage. The issue list keeps the filter
+  visible and disables it when there are no matching gaps.
+- Clarify that request totals count explicit whole-request verdicts. Field
+  verdicts and missing coverage are counted separately.
+
 ## 0.2.4
 
 - Open a capture with `harcat capture.har` in a local or remote browser.

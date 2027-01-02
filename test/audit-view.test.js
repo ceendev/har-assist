@@ -1554,6 +1554,37 @@ test('context menus keep usable selection and edit actions and skip unrelated em
 
 const v2 = (name = 'example') => JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/examples/har-audit-2.0.' + name + '.har'),'utf8')).log;
 
+function hostOnlyLog(host) {
+    const item = entry('', '');
+    item.request.url = 'https://example.test/';
+    item.request.comment = JSON.stringify({url:{host}});
+    return {version:'1.2', comment:JSON.stringify({engine:'AUDITHAR',version:'2.0'}), entries:[item]};
+}
+
+test('2.0 reports show zero missing fields separately from explicit unaudited fields', async t => {
+    const ui = await showLog(t,hostOnlyLog({status:'unaudited'}));
+    const page = await openSide(t,ui,'audit');
+    const fields = page.query('.field-summary');
+    assert.deepEqual(cells(fields,'.audit-stats strong'),['0','0','1','0','0','0']);
+    assert.equal(fields.querySelector('[data-status="missing"] .audit-verdict').textContent,'审计缺失');
+    assert.equal(fields.querySelector('header span').textContent,'共 1 项');
+    assert.deepEqual(cells(page.query('.request-summary'),'.audit-stats strong'),['0','0','0','0','0']);
+    const filter = page.query('[data-issue-filter="missing"]');
+    assert.equal(filter.querySelector('span').textContent,'0');
+    assert.equal(filter.disabled,true);
+    assert.deepEqual(cells(page.query('.issue-counts'),'strong, span'),['1 项','共出现 1 次']);
+    ui.click('.audit-report-button');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','0','1','0','0','0']);
+    assert.equal(ui.query('.todo-count').textContent,'1');
+});
+
+test('a covered request with descriptions but no field verdicts still shows zero missing', async t => {
+    const ui = await showLog(t,hostOnlyLog({description:'服务主机'}));
+    ui.click('.audit-report-button');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'[data-status="missing"] strong'),['0']);
+    assert.equal(ui.query('.todo-empty').textContent,'暂无待办');
+});
+
 test('2.0 and Reqable keep the same ID in the list, Inspector and single request report across filtering', async t => {
     const log = v2();
     log.creator = {name:'Reqable',version:'3'};

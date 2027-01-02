@@ -395,10 +395,7 @@
     .coverage-card .codicon { background: none; width: 16px; height: 16px; font-size: 15px; }
     .report-summary .audit-verdict { font-size: 12px; gap: 2px; }
     .report-summary .audit-verdict .codicon { display: none; }
-    .issue-filters { gap: 1px; }
-    .issue-filters:has([data-issue-filter=missing]) {
-        display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
-    }
+    .issue-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1px; }
     .audit-panel .issue-filter { padding-inline: 4px; gap: 3px; }
 }
 @media (max-width: 340px) {
@@ -423,6 +420,5 @@
     .coverage-card .codicon { display: none; }
     .coverage-count strong { color: var(--accent); }
     .issue-toolbar { padding-inline: 6px; }
-    .issue-filters { display: grid; grid-template-columns: 0.8fr 1fr 1fr 1.2fr 1.2fr; }
     .audit-panel .issue-filter { padding: 3px 0; flex-direction: column; gap: 0; }
 }

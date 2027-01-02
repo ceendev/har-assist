@@ -44,11 +44,12 @@ function verdict(status) {
     if (own(statusIcons, el.dataset.status)) el.prepend(icon(statusIcons[status]));
     return el;
 }
-function stats(values, title, missing = 0) {
+function stats(values, title, missing) {
     const group = element('div', 'audit-stats');
     group.setAttribute('aria-label', title);
     const statuses = Object.keys(statusText);
-    if (missing) {
+    // Omit the column only when field coverage was not checked.
+    if (missing !== undefined) {
         statuses.push('missing');
         group.classList.add('has-missing');
     }
