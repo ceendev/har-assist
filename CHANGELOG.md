@@ -2,6 +2,16 @@
 
 All notable changes to Harcat are documented here.
 
+## 0.2.8
+
+- Open HAR files in a standalone macOS, Windows or Linux app. Use the system
+  picker, drag files into the window or open a file from the file manager.
+  Each capture stays local, with independent windows for bodies and reports.
+- Ship macOS DMGs for Apple silicon and Intel, a Windows x64 installer with
+  a Start menu shortcut, and Linux x64 DEB, RPM and AppImage packages.
+  The macOS builds use ad hoc signatures and have not been notarized.
+  The Windows installer is unsigned.
+
 ## 0.2.7
 
 - Hover over a value or expected value in the Inspector, a detached audit

@@ -68,6 +68,7 @@ window.harcatHost = (() => {
 
     return {
         openPanel,
+        openTarget: location.protocol === 'harcat:' ? '新窗口' : '新标签页',
         staticHTML: true,
         showCount(visible,total) {
             const count = visible === total ? total : visible + ' / ' + total;

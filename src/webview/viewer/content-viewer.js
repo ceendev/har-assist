@@ -240,7 +240,7 @@ function mount(container, text, mimeType, options = {}) {
     const searchButton = node('button', 'body-search', '查找'); searchButton.type = 'button';
     searchButton.addEventListener('click', () => { if (editor) openSearchPanel(editor); else if (hex) hex.openSearch(); }); tools.append(searchButton);
     const placeHint = typeof options.onOpenTab === 'function'
-        ? enableOpenTab(tools, searchButton, node('span', 'body-open-hint', '双击在新标签页打开'), () => {
+        ? enableOpenTab(tools, searchButton, () => {
             if (!destroyed) options.onOpenTab(mode);
         }) : null;
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
@@ -257,11 +257,15 @@ function mount(container, text, mimeType, options = {}) {
     return api;
 }
 
-function enableOpenTab(tools, searchButton, hint, open) {
+function enableOpenTab(tools, searchButton, open) {
+    const target = hostApi?.openTarget || '新标签页';
+    const hint = tools.ownerDocument.createElement('span');
+    hint.className = 'body-open-hint';
+    hint.textContent = '双击在' + target + '打开';
     const firstMode = tools.firstElementChild;
     const lastMode = searchButton.previousElementSibling;
     tools.tabIndex = 0;
-    tools.setAttribute('aria-label', '内容显示方式，双击或按 Enter 在新标签页打开');
+    tools.setAttribute('aria-label', '内容显示方式，双击或按 Enter 在' + target + '打开');
     hint.setAttribute('aria-hidden', 'true');
     tools.append(hint);
     tools.addEventListener('dblclick', open);

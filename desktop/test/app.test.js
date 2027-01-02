@@ -1,7 +1,7 @@
 /* global window */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { _electron } = require('playwright-core');
@@ -33,6 +33,10 @@ test('starting Harcat without a file opens a local file chooser window', async t
     assert.match(await page.locator('body').innerText(), /\.har 文件拖到窗口/i);
     assert.match(await page.url(), /^harcat:\/\//);
     assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process]), ['undefined','undefined']);
+    assert.ok(await page.locator('main img').evaluate(async img => {
+        await img.decode();
+        return img.naturalWidth >= img.width * 2;
+    }));
 });
 
 const sample = resolve(__dirname, '../../docs/examples/har-audit-2.0.example.har');
@@ -72,6 +76,22 @@ test('dropping HAR files opens separate viewers without navigating to a file URL
     }
     assert.notEqual(page.url(), other.url());
     assert.equal(await other.locator('.audit-report-button').count(),0);
+});
+
+test('a malformed HAR shows an error without preventing another file from opening', async t => {
+    const {app,page,profile} = await launch(t);
+    const broken = join(profile, 'broken.har');
+    writeFileSync(broken, '{"log":');
+    await app.evaluate(({dialog}, files) => {
+        dialog.showOpenDialog = async () => ({canceled:false, filePaths:[files.shift()]});
+    }, [broken,sample]);
+    const open = page.getByRole('button',{name:'打开 HAR 文件'});
+    await open.click();
+    assert.match(await page.locator('.load-error').textContent(), /not valid JSON/);
+    const [next] = await Promise.all([app.waitForEvent('window',{timeout:9000}), open.click()]);
+    await next.locator('.request-items .audit-report-button').first().waitFor({timeout:9000});
+    assert.equal(await next.locator('.request-items .request-item').count(),3);
+    assert.equal(readFileSync(broken,'utf8'), '{"log":');
 });
 
 test('opening a HAR from the file manager starts directly in the viewer with an Open menu', async t => {
@@ -114,7 +134,10 @@ test('Inspector, detached body, audit worker and report use the same local captu
         assert.equal(await tab.evaluate(() => window.opener === null),true);
         return tab;
     };
-    const body = await open(() => page.locator('.request-panel .har-body-viewer .body-viewer-tools').press('Enter'));
+    const tools = page.locator('.request-panel .har-body-viewer .body-viewer-tools');
+    assert.equal(await tools.locator('.body-open-hint').textContent(), '双击在新窗口打开');
+    assert.match(await tools.getAttribute('aria-label'), /按 Enter 在新窗口打开/);
+    const body = await open(() => tools.press('Enter'));
     await body.getByRole('button',{name:'单价 × 数量',exact:true}).first().click();
     await body.locator('output').filter({hasText:'100'}).first().waitFor();
     await body.close();

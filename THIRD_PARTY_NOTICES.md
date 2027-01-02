@@ -1,8 +1,12 @@
 # Third-party notices
 
-The npm CLI ships the browser bundles and runtime assets under `web/`.
+The desktop app and npm CLI ship the browser bundles and runtime assets under `web/`.
 The corresponding dependency licenses are under `licenses/`, grouped by
 package name and version. The paths below refer to the VS Code extension.
+
+The desktop app also ships [Electron](https://www.electronjs.org/) and Chromium.
+The distribution includes `LICENSE.electron.txt` and `LICENSES.chromium.html`
+in the Mac app's `Contents/Resources` or next to the executable on Windows and Linux.
 
 Harcat bundles [CodeMirror 6](https://codemirror.net/), its selected language
 packages and supporting libraries (including Lezer, style-mod, crelt and

@@ -1,6 +1,8 @@
 # Publishing Harcat
 
-Harcat ships the VS Code extension and CLI under one version. The extension uses the
+Harcat ships the desktop app, VS Code extension and CLI under one version.
+The [desktop installers](README.md#desktop-app) are GitHub Release assets.
+The extension uses the
 Marketplace ID [`suminwell.harcat`](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat).
 The npm package [`@suminwell/harcat`](https://www.npmjs.com/package/@suminwell/harcat)
 provides the `harcat` executable. See the [installation and migration instructions](README.md#install-in-vs-code).
@@ -11,15 +13,19 @@ provides the `harcat` executable. See the [installation and migration instructio
    place of `patch`. npm updates the root manifest and lockfile. The version
    hook updates `src/cli/manifest.json` and the version and source link in
    [README.md](README.md). Document the release in [CHANGELOG.md](CHANGELOG.md).
-2. Run the checks below with Node.js 22 or later and install `harcat.vsix`
+2. Run the checks below with Node.js 22.12 or later and install `harcat.vsix`
    in an isolated VS Code profile. Check a standard HAR and both audit formats.
 3. Commit the changes and push to `ceen`. [Build and Publish](.github/workflows/actions.yml) compares
-   the version with the branch tip before the push. A new version produces
-   a tag, a GitHub Release, and the tested `harcat.vsix`.
+   the version with the branch tip before the push. A new version runs the
+   [desktop checks](.github/workflows/desktop.yml) on four native runners.
+   When they pass, the workflow creates a tag and a GitHub Release with
+   `harcat.vsix`, six desktop installers and their `SHA256SUMS`.
 4. After the GitHub Release succeeds, two jobs publish independently.
    Marketplace receives the verified `harcat.vsix` release asset. npm receives
    the exact archive installed by the CLI tests. Each job verifies the SHA-256
    before publishing. Confirm the public versions and install both after validation.
+5. Update the [Homebrew and WinGet manifests](#desktop-distribution) from the
+   published checksums. The package manager indexes update separately.
 
 ```sh
 npm ci
@@ -28,6 +34,9 @@ npm run check
 npm run check:cli
 npm run package
 npm run check:package
+npm ci --prefix desktop
+npm run check:desktop
+npm run package:desktop
 ```
 
 Pull requests and branch pushes without a version change run checks only.
@@ -45,6 +54,45 @@ the rebuilt VSIX has identical contents. The existing asset stays intact.
 gh workflow run actions.yml --repo ceendev/harcat --ref ceen -f publish=true \
   -f release_tag="v$(node -p "require('./package.json').version")"
 ```
+
+## Desktop distribution
+
+Desktop tooling uses a separate lockfile in `desktop/`. Build on each target OS
+and architecture. Use `xvfb-run -a npm run check:desktop` on headless Linux.
+The native tests in `desktop/test/` exercise real installers and menu entries
+on disposable machines. The macOS jobs mount the DMGs on Intel and Apple
+silicon. Windows checks a per-user NSIS install, its Start menu shortcut and
+uninstall. Ubuntu checks all three Linux packages and installs the DEB.
+The app launches and opens a sample HAR on each runner.
+
+The Mac app currently has an ad hoc signature and no Apple notarization.
+The Windows installer is unsigned. Keep these limitations visible in the
+installation instructions. A successful launch in CI does not establish
+Gatekeeper or SmartScreen approval for internet downloads.
+
+Once all six assets are available, run the following from the released source.
+
+```sh
+version=$(node -p "require('./package.json').version")
+dist=$(mktemp -d)
+gh release download "v$version" --repo ceendev/harcat -D "$dist" -p SHA256SUMS -p 'Harcat-*'
+(cd "$dist" && shasum -a 256 -c SHA256SUMS)
+node desktop/manifests.mjs "$dist/SHA256SUMS" "$dist"
+gh workflow run desktop.yml --repo ceendev/harcat --ref ceen -f verify_winget=true
+```
+
+- Homebrew reads `Casks/harcat.rb` from this repository. Review and copy the
+  generated `$dist/harcat.rb` there. Commit and push it to `ceen` without
+  changing the package version. Verify a fresh install using the
+  [documented tap](README.md#macos) and check the installed app version.
+- The manual WinGet job uses the published installer and Microsoft's client
+  on a fresh Windows runner. It runs `winget validate` and `winget install`
+  against the local manifest, opens the app and verifies removal. Compare
+  the `verified-winget-manifest` artifact with `$dist/winget`. Submit only
+  that version's manifest directory to
+  [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/blob/master/CONTRIBUTING.md).
+  Check the PR and confirm `winget search --id CeenDev.Harcat --exact`
+  returns the new version before announcing catalog availability.
 
 ## Marketplace authentication
 

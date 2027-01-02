@@ -11,6 +11,7 @@ for (const name of ['web', 'licenses', 'LICENSE.md', 'THIRD_PARTY_NOTICES.md']) 
     await cp(join('dist/cli', name), join(output, name), {recursive:true});
 }
 await cp('desktop/app', output, {recursive:true});
+await cp('assets/icon-master.png', join(output, 'web/icon.png'));
 await cp('src/cli/browser/page.js', join(output, 'page.js'));
 await writeFile(join(output, 'package.json'), JSON.stringify({
     desktopName:'harcat-desktop.desktop',

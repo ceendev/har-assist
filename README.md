@@ -8,12 +8,75 @@
 
 <img src="assets/icon.png" alt="Harcat icon" width="128" height="128">
 
-Open a `.har` file to inspect requests and responses in a read-only editor.
+Open a `.har` file in the [desktop app](#desktop-app), [VS Code](#install-in-vs-code)
+or the [browser viewer](#command-line) to inspect requests and responses.
 Harcat can open large captures that exceed VS Code's text-document size limit.
 
 Harcat 0.2.8 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
 comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
 Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
+
+## Desktop app
+
+Launch **Harcat** from the applications menu. Click **打开 HAR 文件**, use
+`⌘ O` on macOS or `Ctrl+O` on Windows and Linux, or drop one or more HAR
+files into the window. Each file opens separately. The app reads a local
+snapshot and starts no HTTP server. Open the file again to see later changes.
+The desktop app includes the viewer. You can use it without Node.js or VS Code.
+
+从[下载页](https://github.com/ceendev/harcat/releases/latest)获取对应平台的安装包。
+启动后可以拖入多个 HAR 文件，每个文件有独立的窗口。双击请求查看详情，
+点击「报告」查看待办，或在工具栏打开整份文件的审计报告。
+
+### macOS
+
+Install the Homebrew Cask from this repository. Homebrew 7 requires trusting
+the named cask on first use. Skip the trust command on older versions that
+do not have it.
+
+```sh
+brew tap ceendev/harcat https://github.com/ceendev/harcat
+brew trust --cask ceendev/harcat/harcat
+brew install --cask ceendev/harcat/harcat
+```
+
+Open **Applications → Harcat**. To update, run `brew update` followed by
+`brew upgrade --cask ceendev/harcat/harcat`. The DMG is also available
+for Apple silicon (`arm64`) and Intel (`x64`) on macOS 13 or later.
+
+当前版本使用临时签名，尚未通过 Apple 公证。首次打开时系统可能阻止启动。
+请先核对来源和校验值，确认信任该版本后按
+[Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)
+在「系统设置 → 隐私与安全性」中确认打开。
+
+### Windows
+
+Download the x64 `.exe` installer from
+[GitHub Releases](https://github.com/ceendev/harcat/releases/latest) and open
+**Start → Harcat** after installation. The installer is currently unsigned.
+Once the community repository lists the package, you can also use WinGet.
+
+```powershell
+winget search --id CeenDev.Harcat --exact
+winget install --id CeenDev.Harcat --exact
+```
+
+### Linux
+
+在下载目录里选择适合系统的命令。安装后可以直接从应用菜单打开 **Harcat**。
+以下命令假设目录中只保留了一个版本。
+
+```sh
+# Ubuntu / Debian (amd64)
+sudo apt install ./Harcat-*-linux-amd64.deb
+
+# Fedora (x86_64)
+sudo dnf install ./Harcat-*-linux-x86_64.rpm
+```
+
+For a portable version, make the x86_64 AppImage executable and launch
+it directly. AppImage does not register a menu item. The installed desktop
+command is `harcat-desktop`, so the npm `harcat` command stays available.
 
 ## Install in VS Code
 
@@ -280,8 +343,14 @@ Run `node dist/cli/bin/harcat.js stop` when finished.
 The package command creates `harcat.vsix`. Install it with VS Code's
 **Extensions: Install from VSIX...** command.
 
+For the desktop app, use Node.js 22.12 or later, then run
+`npm ci --prefix desktop`, `npm run check:desktop` and `npm run package:desktop`
+from the repository root after `npm ci`. The native build writes installers
+for the current OS and CPU to `dist/desktop/release/`.
+
 GitHub Actions checks pushes and pull requests targeting `ceen` or `main`.
-Pushing a new version to `ceen` creates a GitHub Release, then publishes the
+Pushing a new version to `ceen` creates a GitHub Release with the desktop
+installers, SHA-256 checksums and VSIX, then publishes the
 extension to Marketplace and the CLI to npm. See [Publishing](PUBLISHING.md)
 for versioning, verification and retries.
 

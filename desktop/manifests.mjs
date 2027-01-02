@@ -36,7 +36,7 @@ await writeFile(join(out,'harcat.rb'),`cask "harcat" do
   desc "Inspect HTTP Archive files and audit reports"
   homepage "${base}"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Harcat.app"
 end
@@ -81,5 +81,5 @@ UpgradeBehavior: install
 Installers:
 - Architecture: x64
   InstallerUrl: ${base}/releases/download/v${version}/${prefix}windows-x64.exe
-  InstallerSha256: ${win.toUpperCase()}
+  InstallerSha256: "${win.toUpperCase()}"
   ProductCode: 85c07799-0902-500f-98d3-021b207ed1db`);

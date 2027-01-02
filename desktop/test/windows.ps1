@@ -2,7 +2,6 @@
 param([switch] $FromWinGet)
 $ErrorActionPreference = 'Stop'
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-$installer = Resolve-Path "dist/desktop/release/Harcat-$version-windows-x64.exe"
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\85c07799-0902-500f-98d3-021b207ed1db'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Harcat.lnk'
 if ((Test-Path $key) -or (Test-Path $link)) { throw 'Harcat is already installed.' }
@@ -16,6 +15,7 @@ if ($FromWinGet) {
     winget install --manifest $manifest --silent --disable-interactivity
     if ($LASTEXITCODE) { throw 'WinGet install failed.' }
 } else {
+    $installer = Resolve-Path "dist/desktop/release/Harcat-$version-windows-x64.exe"
     $install = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
     if ($install.ExitCode) { throw "NSIS install failed ($($install.ExitCode))." }
 }

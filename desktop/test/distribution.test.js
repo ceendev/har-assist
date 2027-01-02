@@ -13,7 +13,7 @@ test('the Homebrew cask and WinGet manifest select the right release files', t =
     const command = [resolve(__dirname,'../manifests.mjs'),sums,dest];
     const write = entries => writeFileSync(sums,entries.map(([id,suffix]) =>
         id.repeat(64) + '  Harcat-' + version + '-' + suffix).join('\n'));
-    write([['a','mac-arm64.dmg'], ['b','mac-x64.dmg'], ['c','windows-x64.exe']]);
+    write([['a','mac-arm64.dmg'], ['b','mac-x64.dmg'], ['2','windows-x64.exe']]);
     execFileSync(process.execPath,command);
     const cask = readFileSync(join(dest,'harcat.rb'),'utf8');
     assert.ok(cask.includes('version "' + version + '"'));
@@ -24,10 +24,10 @@ test('the Homebrew cask and WinGet manifest select the right release files', t =
     const installer = read('.installer');
     assert.ok(installer.includes('https://github.com/ceendev/harcat/releases/download/v' + version +
         '/Harcat-' + version + '-windows-x64.exe'));
-    assert.match(installer,/InstallerSha256: C{64}/);
+    assert.match(installer,/InstallerSha256: "2{64}"/);
     assert.match(installer,/InstallerType: nullsoft/);
     assert.match(read('.locale.en-US'),/Publisher: CeenDev/);
     assert.match(read(''),/PackageIdentifier: CeenDev.Harcat/);
-    write([['c','windows-x64.exe']]);
+    write([['2','windows-x64.exe']]);
     assert.throws(() => execFileSync(process.execPath,command,{stdio:'pipe'}),/mac-arm64/);
 });
