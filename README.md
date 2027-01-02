@@ -54,7 +54,11 @@ for Apple silicon (`arm64`) and Intel (`x64`) on macOS 13 or later.
 Download the x64 `.exe` installer from
 [GitHub Releases](https://github.com/ceendev/harcat/releases/latest) and open
 **Start → Harcat** after installation. The installer is currently unsigned.
-Once the community repository lists the package, you can also use WinGet.
+Windows may ask for confirmation. Check the installer against the
+`SHA256SUMS` file from the same release before running it.
+
+Track the [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/525587).
+Once the first command lists Harcat, use the second to install it.
 
 ```powershell
 winget search --id CeenDev.Harcat --exact
@@ -74,9 +78,15 @@ sudo apt install ./Harcat-*-linux-amd64.deb
 sudo dnf install ./Harcat-*-linux-x86_64.rpm
 ```
 
-For a portable version, make the x86_64 AppImage executable and launch
-it directly. AppImage does not register a menu item. The installed desktop
-command is `harcat-desktop`, so the npm `harcat` command stays available.
+也可以使用便携版 AppImage。它不创建应用菜单入口。
+
+```sh
+chmod +x ./Harcat-*-linux-x86_64.AppImage
+./Harcat-*-linux-x86_64.AppImage
+```
+
+如果系统没有 FUSE，改用 `./Harcat-*-linux-x86_64.AppImage --appimage-extract-and-run`。
+DEB 和 RPM 安装的桌面命令是 `harcat-desktop`，可以和 npm 的 `harcat` 同时使用。
 
 ## Install in VS Code
 
