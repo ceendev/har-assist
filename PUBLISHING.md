@@ -81,10 +81,13 @@ node desktop/manifests.mjs "$dist/SHA256SUMS" "$dist"
 gh workflow run desktop.yml --repo ceendev/harcat --ref ceen -f verify_winget=true
 ```
 
-- Homebrew reads `Casks/harcat.rb` from this repository. Review and copy the
-  generated `$dist/harcat.rb` there. Commit and push it to `ceen` without
-  changing the package version. Verify a fresh install using the
-  [documented tap](README.md#macos) and check the installed app version.
+- Review the generated `$dist/harcat.rb` and copy it to `Casks/harcat.rb` in
+  both [suminwell/homebrew-ceendev](https://github.com/suminwell/homebrew-ceendev)
+  (`main`, for one-command installs) and this repository (`ceen`, for existing
+  `ceendev/harcat/harcat` users). Commit and push the same file to each branch
+  without changing the package version. Both casks download the DMGs from
+  `ceendev/harcat` releases. Verify a [fresh install](README.md#macos) with
+  no prior tap and check the version with `brew list --cask --versions harcat`.
 - The manual WinGet job runs `winget validate` and `winget download` on a
   fresh Windows runner. It verifies the downloaded EXE against `SHA256SUMS`,
   runs the NSIS installer with `/S`, checks the Start menu shortcut, opens

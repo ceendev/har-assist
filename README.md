@@ -30,19 +30,19 @@ The desktop app includes the viewer. You can use it without Node.js or VS Code.
 
 ### macOS
 
-Install the Homebrew Cask from this repository. Homebrew 7 requires trusting
-the named cask on first use. Skip the trust command on older versions that
-do not have it.
+On macOS 13 or later, install Harcat from the
+[CeenDev Homebrew tap](https://github.com/suminwell/homebrew-ceendev).
+Homebrew selects the Apple silicon or Intel build automatically.
 
 ```sh
-brew tap ceendev/harcat https://github.com/ceendev/harcat
-brew trust --cask ceendev/harcat/harcat
-brew install --cask ceendev/harcat/harcat
+brew install --cask suminwell/ceendev/harcat
 ```
 
 Open **Applications → Harcat**. To update, run `brew update` followed by
-`brew upgrade --cask ceendev/harcat/harcat`. The DMG is also available
-for Apple silicon (`arm64`) and Intel (`x64`) on macOS 13 or later.
+`brew upgrade --cask suminwell/ceendev/harcat`. If you already installed
+from `ceendev/harcat/harcat`, keep using that name for upgrades.
+You can also [download the DMG](https://github.com/ceendev/harcat/releases/latest)
+for Apple silicon (`arm64`) or Intel (`x64`).
 
 当前版本使用临时签名，尚未通过 Apple 公证。首次打开时系统可能阻止启动。
 请先核对来源和校验值，确认信任该版本后按
