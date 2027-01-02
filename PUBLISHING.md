@@ -82,7 +82,7 @@ gh workflow run desktop.yml --repo ceendev/harcat --ref ceen -f verify_winget=tr
 ```
 
 - Review the generated `$dist/harcat.rb` and copy it to `Casks/harcat.rb` in
-  both [suminwell/homebrew-ceendev](https://github.com/suminwell/homebrew-ceendev)
+  both [suminwell/homebrew-homebrew](https://github.com/suminwell/homebrew-homebrew)
   (`main`, for one-command installs) and this repository (`ceen`, for existing
   `ceendev/harcat/harcat` users). Commit and push the same file to each branch
   without changing the package version. Both casks download the DMGs from

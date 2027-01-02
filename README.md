@@ -31,16 +31,22 @@ The desktop app includes the viewer. You can use it without Node.js or VS Code.
 ### macOS
 
 On macOS 13 or later, install Harcat from the
-[CeenDev Homebrew tap](https://github.com/suminwell/homebrew-ceendev).
+[CeenDev Homebrew tap](https://github.com/suminwell/homebrew-homebrew).
 Homebrew selects the Apple silicon or Intel build automatically.
 
 ```sh
-brew install --cask suminwell/ceendev/harcat
+brew install --cask suminwell/homebrew/harcat
 ```
 
-Open **Applications → Harcat**. To update, run `brew update` followed by
-`brew upgrade --cask suminwell/ceendev/harcat`. If you already installed
-from `ceendev/harcat/harcat`, keep using that name for upgrades.
+Open **Applications → Harcat**. To upgrade, run both commands below.
+If you installed from `suminwell/ceendev`, `brew update` picks up the new tap name.
+
+```sh
+brew update
+brew upgrade --cask suminwell/homebrew/harcat
+```
+
+If you installed from `ceendev/harcat/harcat`, keep using that name for upgrades.
 You can also [download the DMG](https://github.com/ceendev/harcat/releases/latest)
 for Apple silicon (`arm64`) or Intel (`x64`).
 
