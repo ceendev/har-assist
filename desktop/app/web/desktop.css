@@ -1,0 +1,60 @@
+.welcome {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    background: var(--vscode-editor-background);
+    color: var(--vscode-editor-foreground);
+    font: 14px/1.5 var(--vscode-font-family);
+    text-align: center;
+    user-select: none;
+}
+.welcome main { margin: 0 auto 30px; }
+.welcome h1 { margin: 10px 0 0; font-size: 34px; font-weight: 650; letter-spacing: -1px; }
+.welcome p { margin: 4px 0; color: var(--vscode-descriptionForeground); }
+.welcome section {
+    margin-top: 28px;
+    padding: 32px 50px;
+    border: 1px dashed #535962;
+    border-radius: 12px;
+    background: #25272a;
+}
+.welcome section p { margin: 15px 0 0; font-size: 13px; }
+.welcome .version { margin-left: auto; }
+[data-open] {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 18px;
+    background: #51d9ed;
+    color: #062438;
+    font: 600 14px/1.4 var(--vscode-font-family);
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+[data-open] kbd { margin-left: 10px; font: 500 12px var(--vscode-font-family); opacity: .75; }
+[data-open]:hover { background: #7feafa; }
+[data-open]:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 3px; }
+.capture-info [data-open] {
+    background: none;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--vscode-textLink-foreground);
+    padding: 2px 6px;
+}
+.capture-info [data-open]:hover { background: var(--vscode-list-hoverBackground); }
+.dragging-har::after {
+    content: '松开以打开 HAR 文件';
+    position: fixed;
+    inset: 10px;
+    z-index: 10000;
+    pointer-events: none;
+    display: grid;
+    place-items: center;
+    background: #102334ec;
+    border: 2px dashed #51d9ed;
+    border-radius: 10px;
+    color: #cefbff;
+    font: 600 19px var(--vscode-font-family);
+}

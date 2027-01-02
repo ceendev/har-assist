@@ -1,0 +1,69 @@
+name: Desktop packages
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: ['desktop/**']
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'scripts/build-desktop.mjs'
+      - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Harcat on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel, windows-2025, ubuntu-24.04]
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix desktop
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-0t64 libnss3 libasound2t64 xvfb xauth desktop-file-utils rpm cpio
+          xvfb-run -a npm run check:desktop
+      - if: runner.os != 'Linux'
+        run: npm run check:desktop
+      - run: npm run package:desktop
+      - name: Verify the mounted Mac app
+        if: runner.os == 'macOS'
+        run: bash desktop/test/mac.sh
+      - name: Verify silent install, Start menu, app and uninstall
+        if: runner.os == 'Windows'
+        run: ./desktop/test/windows.ps1
+      - name: Check the Linux launchers, install the Debian package and run the app
+        if: runner.os == 'Linux'
+        run: xvfb-run -a bash desktop/test/linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.os }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 5
+          path: |
+            dist/desktop/release/Harcat-*.dmg
+            dist/desktop/release/Harcat-*.exe
+            dist/desktop/release/Harcat-*.deb
+            dist/desktop/release/Harcat-*.rpm
+            dist/desktop/release/Harcat-*.AppImage

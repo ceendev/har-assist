@@ -11,7 +11,7 @@
 Open a `.har` file to inspect requests and responses in a read-only editor.
 Harcat can open large captures that exceed VS Code's text-document size limit.
 
-Harcat 0.2.7 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
+Harcat 0.2.8 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
 comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
 Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
 
@@ -288,7 +288,7 @@ for versioning, verification and retries.
 ## License and attribution
 
 Harcat is released under GPL-3.0 and retains the original project's license
-and copyright notices. See the [source for 0.2.7](https://github.com/ceendev/harcat/tree/v0.2.7)
+and copyright notices. See the [source for 0.2.8](https://github.com/ceendev/harcat/tree/v0.2.8)
 and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The Harcat icon was created specifically for this project without using the

@@ -7,6 +7,7 @@ const { constants, readFileSync, readdirSync } = require('node:fs');
 const { basename, extname, join } = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
+const { policy, renderPage } = require('./browser/page');
 const { endpoint, fileStamp } = require('./control');
 
 const files = new Map();
@@ -21,12 +22,6 @@ for (const name of readdirSync(webRoot)) {
     const type = types[extname(name)];
     if (type) assets.set(name,{type,body:readFileSync(join(webRoot,name))});
 }
-const policy = [
-    "default-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
-    "script-src 'self' 'wasm-unsafe-eval'", "connect-src 'self'", "worker-src blob:",
-    "style-src 'self' 'unsafe-inline'", "font-src 'self'", "img-src 'self' blob: data:",
-    "media-src blob:", "frame-src 'self'"
-].join('; ');
 
 function register(file) {
     const previous = files.get(file.path);
@@ -53,8 +48,7 @@ async function handle(req,res) {
     }
     if (!match[2]) {
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-        const title = basename(file.path).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-        res.end(template.replaceAll('{{filename}}', () => title));
+        res.end(renderPage(template,basename(file.path)));
         return;
     }
     if (match[2] !== 'capture.har') {

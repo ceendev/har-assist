@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Harcat</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="codicon.css">
+    <link rel="stylesheet" href="desktop.css">
+</head>
+<body class="welcome">
+    <main>
+        <img src="icon.png" width="88" height="88" alt="">
+        <h1>Harcat</h1>
+        <p>查看 HTTP 请求、响应和审计报告</p>
+        <section>
+            <button type="button" data-open aria-label="打开 HAR 文件">
+                <span class="codicon codicon-folder-opened" aria-hidden="true"></span>
+                打开 HAR 文件 <kbd>{{shortcut}}</kbd>
+            </button>
+            <p>或将 .har 文件拖到窗口中</p>
+        </section>
+    </main>
+    <footer class="capture-info">
+        <span class="codicon codicon-lock" aria-hidden="true"></span>仅在本机读取
+        <span class="version">Harcat {{version}}</span>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "harcat-desktop-tools",
+  "private": true,
+  "description": "Build and test the desktop app separately from the VS Code and CLI distributions.",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "scripts": {
+    "package": "electron-builder --config electron-builder.yml --publish never",
+    "prepackage": "node -e \"require('electron')\""
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "semver": "7.8.6",
+      "minimatch": "11.0.33"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.33"
+    },
+    "tar": "8.2.5"
+  }
+}

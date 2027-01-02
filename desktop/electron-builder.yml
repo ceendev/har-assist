@@ -1,0 +1,52 @@
+appId: io.github.ceendev.harcat
+productName: Harcat
+directories:
+  app: ../dist/desktop/app
+  output: ../dist/desktop/release
+electronDist: node_modules/electron/dist
+npmRebuild: false
+publish: null
+asar: true
+icon: ../assets/icon-master.png
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+fileAssociations:
+  - ext: har
+    name: HTTP Archive
+    description: HTTP Archive
+    role: Viewer
+    rank: Alternate
+    mimeType: application/har+json
+mac:
+  target: dmg
+  artifactName: Harcat-${version}-mac-${arch}.dmg
+  category: public.app-category.developer-tools
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+dmg:
+  sign: false
+  title: Harcat ${version}
+win:
+  target: nsis
+  artifactName: Harcat-${version}-windows-${arch}.exe
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: Harcat
+  uninstallDisplayName: Harcat
+  runAfterFinish: false
+linux:
+  target: [deb, rpm, AppImage]
+  artifactName: Harcat-${version}-linux-${arch}.${ext}
+  executableName: harcat-desktop
+  executableArgs: ["%F"]
+  category: Development
+  maintainer: CeenDev <325867239+ceendev@users.noreply.github.com>
+  synopsis: Inspect HTTP Archive files
