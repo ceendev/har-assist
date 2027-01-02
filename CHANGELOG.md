@@ -2,6 +2,16 @@
 
 All notable changes to Harcat are documented here.
 
+## 0.2.6
+
+- Double-click a parent row in Inspector audit tables or detached body views
+  to collapse or expand its branch. Nested folds are preserved.
+- Count each request field without a valid verdict as **审计缺失** across the
+  Inspector, request and file reports, and CLI. A parent and two children
+  with no verdicts now count as three gaps, including audit-derived children.
+- Use a matching `$body` verdict when the direct field annotation supplies
+  only a description. Resolve child verdicts independently.
+
 ## 0.2.5
 
 - Show **审计缺失** even when the count is zero in file and request reports

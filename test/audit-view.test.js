@@ -242,6 +242,27 @@ test('audited host, segments, repeated pairs and form fields distinguish only th
     assert.deepEqual(cells(viewer,marked),['parsed','part']);
 });
 
+test('double-clicking an Inspector row toggles only its branch and preserves nested folds', async t => {
+    const ui = await showLog(t);
+    const table = auditedBody(ui);
+    const visible = () => cells(table,'tbody tr:not([hidden]) td:first-child');
+    const order = table.querySelector('[aria-label="展开或折叠 order"]');
+    const amount = table.querySelector('[aria-label="展开或折叠 amount"]');
+    const double = target => target.dispatchEvent(new ui.window.MouseEvent('dblclick',{bubbles:true,composed:true}));
+    const original = visible();
+    double(amount.closest('tr').cells[1]);
+    assert.equal(amount.getAttribute('aria-expanded'),'false');
+    assert.deepEqual(visible(),['order','currency','quantity','amount','draw','date']);
+    double(order.nextElementSibling);
+    assert.deepEqual(visible(),['order']);
+    double(order.closest('tr').lastElementChild);
+    assert.deepEqual(visible(),['order','currency','quantity','amount','draw','date']);
+    amount.click();
+    double(richRoot(amount.closest('tr')).querySelector('button'));
+    double(table.tBodies[0].rows[1].cells[0]);
+    assert.deepEqual(visible(),original);
+});
+
 test('audited bodies distinguish computed children from captured fields in Inspector and detached views', async t => {
     const log = sample();
     const first = log.entries[0];
@@ -274,7 +295,7 @@ test('audited bodies distinguish computed children from captured fields in Inspe
             assert.deepEqual(cells(viewer,'tbody tr:nth-child(4) td').slice(1,4),['87','100','复合字段']);
             assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:first-child'), ['unitPrice','quantity']);
             assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:nth-child(2)'), ['50','2']);
-            assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:last-child'), ['—','—']);
+            assert.deepEqual(cells(viewer, 'tr[aria-description="审计解析的子字段"] td:last-child'), ['审计缺失','审计缺失']);
             ui.click(parent + '.har-body-viewer [aria-label="展开或折叠 amount"]');
             assert.deepEqual(cells(viewer,'tbody tr:not([hidden]) td:first-child'), ['order','currency','quantity','amount','draw','date','extra','unsent']);
             ui.click(parent + '.har-body-viewer [aria-label="展开或折叠 amount"]');
@@ -333,7 +354,7 @@ test('multipart and $body keep one expandable tree, field coverage and original 
     function check(table) {
         assert.deepEqual(cells(table,'tbody td:first-child'),['$body','sku','disk','total','notes','checksum']);
         assert.deepEqual(cells(table,'tbody td:nth-child(2)'),['-','A','25/64','64','retained','computed']);
-        assert.deepEqual(cells(table,'tbody td:last-child'),['未通过','通过','未审计','—','审计缺失','未通过']);
+        assert.deepEqual(cells(table,'tbody td:last-child'),['未通过','通过','未审计','审计缺失','审计缺失','未通过']);
         assert.deepEqual(cells(table,'tr[aria-description="审计解析的子字段"] td:first-child'),['total','checksum']);
         assert.equal(table.tBodies[0].rows[1].cells[4].textContent,'direct');
         const toggle = table.querySelector('[aria-label="展开或折叠 $body"]');
@@ -354,11 +375,11 @@ test('multipart and $body keep one expandable tree, field coverage and original 
     assert.equal(JSON.stringify(ui.window.har.log),JSON.stringify(log));
     assert.deepEqual(Array.from(ui.window.auditFile.warnings),[]);
     ui.click('.request-items [index="0"] .audit-report-button');
-    assert.equal(ui.window.document.querySelectorAll('.todo-row').length,4);
-    assert.deepEqual(cells(ui.window.document,'.todo-row[aria-description] .todo-name'),['$body.checksum']);
+    assert.equal(ui.window.document.querySelectorAll('.todo-row').length,5);
+    assert.deepEqual(cells(ui.window.document,'.todo-row[aria-description] .todo-name'),['$body.checksum','$body.disk.total']);
     ui.click('.audit-close');
     const report = await openSide(t,ui,'audit');
-    assert.equal(report.window.document.querySelectorAll('.audit-issue').length,4);
+    assert.equal(report.window.document.querySelectorAll('.audit-issue').length,5);
     report.click('.issue-row[aria-description] .issue-toggle');
     assert.deepEqual(cells(report.window.document,'.audit-pointer'),['/_audit/postData/0/children/2']);
 });
@@ -504,7 +525,7 @@ test('row reports are optional, sticky and open only the requested summary witho
     const ui = await showLog(t);
     assert.deepEqual(cells(ui.query('.request-list-header'),'[role=columnheader]').slice(-3),['耗时','状态','报告']);
     const buttons = '.request-items .request-report button';
-    assert.deepEqual(cells(ui.query('.request-items'),'.request-report button'),['6 项','14 项','3 项']);
+    assert.deepEqual(cells(ui.query('.request-items'),'.request-report button'),['10 项','15 项','3 项']);
     assert.equal(ui.window.getComputedStyle(ui.query('.request-items .request-report')).position,'sticky');
     ui.click(buttons);
     ui.click(buttons,true);
@@ -514,12 +535,16 @@ test('row reports are optional, sticky and open only the requested summary witho
     assert.ok(dialog);
     assert.match(dialog.textContent,/Create order/);
     assert.match(dialog.textContent,/Demo.*1\.0/);
-    assert.deepEqual(cells(dialog,'.audit-stats strong'),['7','2','1','1','1','1']);
-    assert.equal(dialog.querySelectorAll('.audit-issue').length,6);
+    assert.deepEqual(cells(dialog,'.audit-stats strong'),['7','2','1','1','1','5']);
+    assert.equal(dialog.querySelectorAll('.audit-issue').length,10);
     assert.match(dialog.textContent,/amount/);
     assert.deepEqual(cells(dialog,'.todo-table th'),['名称','位置','值','预期值','归属','审计结果']);
-    assert.deepEqual(cells(dialog,'.todo-row .todo-name'),['tag','X-Label','order.amount','order.draw','order.date','Host']);
-    assert.deepEqual(cells(dialog,'.todo-row .todo-location'),['参数 [1]','请求头 [2]','请求体','请求体','请求体','请求头 [0]']);
+    assert.deepEqual(cells(dialog,'.todo-row .todo-name'),[
+        'tag','X-Label','order.amount','order.draw','order.date','路径','Host','order','order.amount.unitPrice','order.amount.quantity'
+    ]);
+    assert.deepEqual(cells(dialog,'.todo-row .todo-location'),[
+        '参数 [1]','请求头 [2]','请求体','请求体','请求体','URL','请求头 [0]','请求体','请求体','请求体'
+    ]);
     assert.equal(dialog.querySelector('.report-number').textContent,'#1');
     assert.equal(dialog.querySelector('.todo-detail:not([hidden])'),null);
     assert.doesNotMatch(dialog.textContent,/没有独立证据|\/_audit\/postData/);
@@ -528,9 +553,9 @@ test('row reports are optional, sticky and open only the requested summary witho
     ui.click('.audit-dialog .audit-close');
     assert.equal(ui.query('.audit-dialog[open]'),null);
     ui.click('.request-items [index="1"] .request-report button');
-    assert.equal(ui.query('.todo-count').textContent,'14');
-    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','0','0','0','0','13']);
-    assert.deepEqual(cells(ui.query('.todo-filter'),'option'),['全部状态','未审计 (1)','审计缺失 (13)']);
+    assert.equal(ui.query('.todo-count').textContent,'15');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['0','0','0','0','0','14']);
+    assert.deepEqual(cells(ui.query('.todo-filter'),'option'),['全部状态','未审计 (1)','审计缺失 (14)']);
     ui.click('.todo-toggle');
     assert.match(ui.query('.audit-dialog').textContent,/尚未配置重试请求的规则/);
     ui.click('.audit-close');
@@ -566,7 +591,7 @@ test('request report maximizes and restores without losing the search or expande
     const restore = '.audit-dialog button[aria-label="还原报告"]';
     ui.click(maximize);
     assert.equal(ui.query(restore).getAttribute('aria-pressed'), 'true');
-    assert.equal(ui.query('.todo-count').textContent, '1 / 6');
+    assert.equal(ui.query('.todo-count').textContent, '4 / 10');
     ui.click(restore);
     assert.equal(ui.query(maximize).getAttribute('aria-pressed'), 'false');
     assert.equal(ui.query('.todo-search input').value, 'amount');
@@ -755,14 +780,14 @@ test('request report combines status and local search without resetting open det
         input.value = text;
         input.dispatchEvent(new ui.window.Event('input',{bubbles:true}));
     };
-    assert.deepEqual(cells(filter, 'option'), ['全部状态','未通过 (2)','未审计 (1)','无法审计 (1)','审计异常 (1)','审计缺失 (1)']);
+    assert.deepEqual(cells(filter, 'option'), ['全部状态','未通过 (2)','未审计 (1)','无法审计 (1)','审计异常 (1)','审计缺失 (5)']);
     filter.value = 'missing';
     filter.dispatchEvent(new ui.window.Event('change'));
-    assert.deepEqual(names(),['Host']);
+    assert.deepEqual(names(),['路径','Host','order','order.amount.unitPrice','order.amount.quantity']);
     filter.value = 'failed';
     filter.dispatchEvent(new ui.window.Event('change'));
     assert.deepEqual(names(),['tag','order.amount']);
-    assert.equal(ui.query('.todo-count').textContent,'2 / 6');
+    assert.equal(ui.query('.todo-count').textContent,'2 / 10');
     search('复合字段');
     assert.deepEqual(names(),['order.amount']);
     const toggle = ui.query('.audit-issue:not([hidden]) .todo-toggle');
@@ -776,7 +801,7 @@ test('request report combines status and local search without resetting open det
     assert.equal(algorithm.textContent,'单价 × 数量');
     search('X-Label');
     assert.equal(ui.query('.todo-empty').hidden,false);
-    assert.equal(ui.query('.todo-count').textContent,'0 / 6');
+    assert.equal(ui.query('.todo-count').textContent,'0 / 10');
     search('SALE');
     assert.deepEqual(names(),['tag']);
     search('  参数  ');
@@ -794,7 +819,7 @@ test('request report combines status and local search without resetting open det
     ui.click('.audit-report-button');
     assert.equal(ui.query('.todo-search input').value,'');
     assert.equal(ui.query('.todo-filter').value,'');
-    assert.equal(ui.query('.todo-count').textContent,'6');
+    assert.equal(ui.query('.todo-count').textContent,'10');
 });
 
 test('request report keeps duplicate positions, typed values and whole-request outcomes distinct', async t => {
@@ -942,9 +967,9 @@ test('context opens on the left, audit on the right, each side is reused and the
     assert.deepEqual(cells(right.query('.audit-panel'), '.audit-tabs > [role=tab]'),['报告','脚本']);
     const report = right.query('.file-report');
     assert.match(report.textContent,/订单请求审计/);
-    assert.equal(report.querySelectorAll('.audit-issue').length,23);
+    assert.equal(report.querySelectorAll('.audit-issue').length,28);
     assert.equal(report.querySelector('.audit-warnings'),null);
-    assert.deepEqual(cells(report,'.field-summary .audit-stats strong'),['7','2','1','1','1','17']);
+    assert.deepEqual(cells(report,'.field-summary .audit-stats strong'),['7','2','1','1','1','22']);
     assert.equal(report.querySelector('.audit-original'),null);
     right.click('[data-report-mode="raw"]');
     assert.deepEqual(JSON.parse(report.querySelector('.report-raw pre').textContent),sample()._audit);
@@ -1390,7 +1415,7 @@ test('report separates field verdicts from audit coverage and exposes filtered i
     assert.deepEqual(cells(report,'.request-coverage strong'),['3','2','1']);
     assert.deepEqual(cells(report,'.request-summary .audit-stats strong'),['0','0','1','0','0']);
     const rows = () => [...report.querySelectorAll('.audit-issue:not([hidden])')];
-    assert.equal(rows().length,23);
+    assert.equal(rows().length,28);
     assert.match(rows()[0].textContent,/queryString.*tag/);
     const amount = rows().find(row => row.textContent.includes('body.order.amount'));
     assert.ok(amount);
@@ -1405,7 +1430,7 @@ test('report separates field verdicts from audit coverage and exposes filtered i
     assert.match(detail.textContent,/\/_audit\/postData\/0\/children\/2/);
     assert.deepEqual(cells(detail,'.issue-value code'),['90','100']);
     assert.match(detail.textContent,/金额与预期相差 10/);
-    for (const [filter,n] of [['failed',2],['unaudited',2],['unauditable',1],['error',1],['missing',17],['all',23]]) {
+    for (const [filter,n] of [['failed',2],['unaudited',2],['unauditable',1],['error',1],['missing',22],['all',28]]) {
         const b = report.querySelector('[data-issue-filter="'+filter+'"]');
         b.click();
         assert.equal(b.getAttribute('aria-pressed'),'true');
@@ -1422,9 +1447,9 @@ test('report separates field verdicts from audit coverage and exposes filtered i
     assert.equal(plain.querySelector('.audit-pointer,.audit-note'),null);
     page.click('.platform-toggle');
     page.click('.platform-choice');
-    assert.equal(rows().length,14);
+    assert.equal(rows().length,19);
     assert.ok(rows().every(row=>!row.textContent.includes('#3')));
-    assert.equal(page.query('.field-summary [data-status="missing"] strong').textContent,'17');
+    assert.equal(page.query('.field-summary [data-status="missing"] strong').textContent,'22');
     page.click('[data-report-mode="raw"]');
     assert.deepEqual(JSON.parse(page.query('.report-raw pre').textContent),log._audit);
 });
@@ -1450,11 +1475,11 @@ test('only matching issue paths and request contexts merge, each occurrence keep
     const report = page.query('.file-report');
     assert.equal(report.querySelector('.audit-warnings'),null);
     const rows = [...report.querySelectorAll('.audit-issue')];
-    assert.equal(rows.length,29);
-    assert.match(report.querySelector('.issue-counts').textContent,/29.*35/);
-    assert.equal(rows.filter(row=>row.dataset.status==='missing').length,18);
-    assert.equal(report.querySelector('.field-summary [data-status="missing"] strong').textContent,'19');
-    const gaps = rows.filter(x=>x.dataset.status==='missing' && x.textContent.includes('body.order.amount'));
+    assert.equal(rows.length,38);
+    assert.match(report.querySelector('.issue-counts').textContent,/38.*48/);
+    assert.equal(rows.filter(row=>row.dataset.status==='missing').length,27);
+    assert.equal(report.querySelector('.field-summary [data-status="missing"] strong').textContent,'32');
+    const gaps = rows.filter(x=>x.dataset.status==='missing' && x.querySelector('.issue-path').textContent==='body.order.amount');
     assert.equal(gaps.length,1);
     assert.deepEqual(cells(gaps[0],'.issue-id'),['#2']);
     const amounts = rows.filter(x=>x.dataset.status==='failed' && x.textContent.includes('body.order.amount'));
@@ -1474,7 +1499,7 @@ test('missing references, file errors, empty lists and damaged scripts still exp
     log._script.push(null,{name:'total',source:'() => 17'});
     const page=await openSide(t,await showLog(t,log),'audit');
     assert.match(page.query('.audit-warnings').textContent,/无效引用/);
-    assert.equal(page.window.document.querySelectorAll('.audit-issue').length,24);
+    assert.equal(page.window.document.querySelectorAll('.audit-issue').length,29);
     const fileIssue = page.query('.audit-issue[data-level="file"]');
     assert.match(fileIssue.textContent,/文件.*OFFLINE/);
     fileIssue.querySelector('[aria-expanded]').click();
@@ -1578,11 +1603,63 @@ test('2.0 reports show zero missing fields separately from explicit unaudited fi
     assert.equal(ui.query('.todo-count').textContent,'1');
 });
 
-test('a covered request with descriptions but no field verdicts still shows zero missing', async t => {
+test('a description alone leaves a field missing and a valid verdict clears the last gap', async t => {
     const ui = await showLog(t,hostOnlyLog({description:'服务主机'}));
+    ui.click('.audit-report-button');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'[data-status="missing"] strong'),['1']);
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.todo-row .todo-name'),['主机']);
+    ui.click('.audit-close');
+    ui.window.loadHAR(JSON.stringify({log:hostOnlyLog({description:'服务主机',status:'passed'})}));
     ui.click('.audit-report-button');
     assert.deepEqual(cells(ui.query('.audit-dialog'),'[data-status="missing"] strong'),['0']);
     assert.equal(ui.query('.todo-empty').textContent,'暂无待办');
+});
+
+test('folding disk leaves all three missing fields in the request and file reports', async t => {
+    const log = hostOnlyLog({status:'passed'});
+    const post = log.entries[0].request.postData;
+    post.text = '{"disk":"25/64"}';
+    post.comment = JSON.stringify({fields:[{name:'disk',children:[
+        {name:'free',value:25}, {name:'total',value:64}
+    ]}]});
+    const ui = await showLog(t,log);
+    const table = auditedBody(ui);
+    assert.deepEqual(cells(table,'tbody td:last-child'),['审计缺失','审计缺失','审计缺失']);
+    ui.click('.request-panel .page.show .audit-table tbody tr:first-child td:nth-child(2)',true);
+    assert.deepEqual(cells(table,'tbody tr:not([hidden]) td:first-child'),['disk']);
+    assert.equal(ui.query('.audit-report-button').textContent,'3 项');
+    ui.click('.audit-report-button');
+    const names = ['disk','disk.free','disk.total'];
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.todo-row .todo-name'),names);
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['1','0','0','0','0','3']);
+    ui.click('.audit-close');
+    const page = await openSide(t,ui,'audit');
+    page.click('[data-issue-filter="missing"]');
+    assert.equal(page.query('.field-summary [data-status="missing"] strong').textContent,'3');
+    assert.deepEqual(cells(page.query('.issue-table'),'.audit-issue:not([hidden]) .issue-path'),names.map(n=>'body.'+n));
+    assert.deepEqual(cells(page.query('.issue-counts'),'strong, span'),['3 项','共出现 3 次']);
+});
+
+test('a direct description cannot hide a $body verdict or change the priority of child verdicts', async t => {
+    const log = hostOnlyLog({status:'passed'});
+    log.entries[0].request.postData.text = '{"disk":"25/64"}';
+    log.entries[0].request.postData.comment = JSON.stringify({fields:[
+        {name:'$body',status:'passed',children:[
+            {name:'disk',status:'unaudited',children:[
+                {name:'free',status:'passed'}, {name:'total',status:'passed'}
+            ]}
+        ]},
+        {name:'disk',description:'Usage',children:[
+            {name:'free',status:'failed'}, {name:'total',description:'Capacity'}
+        ]}
+    ]});
+    const ui = await showLog(t,log);
+    const table = auditedBody(ui);
+    assert.deepEqual(cells(table,'tbody td:first-child'),['$body','disk','free','total']);
+    assert.deepEqual(cells(table,'tbody td:last-child'),['通过','未审计','未通过','通过']);
+    ui.click('.audit-report-button');
+    assert.deepEqual(cells(ui.query('.audit-dialog'),'.audit-stats strong'),['3','1','1','0','0','0']);
+    assert.equal(ui.query('.todo-count').textContent,'2');
 });
 
 test('2.0 and Reqable keep the same ID in the list, Inspector and single request report across filtering', async t => {
@@ -1668,9 +1745,9 @@ test('2.0 side panels read file inputs, show computed issues by platform and pre
     assert.equal(page.query('.report-title .audit-verdict').textContent,'未通过');
     assert.match(page.query('.report-header').textContent,/<em>文件备注<\/em>/);
     assert.deepEqual(cells(visual,'.coverage-card strong'),['3','2','1']);
-    assert.deepEqual(cells(visual,'.field-summary .audit-stats strong'),['7','2','1','1','1','17']);
+    assert.deepEqual(cells(visual,'.field-summary .audit-stats strong'),['7','2','1','1','1','22']);
     assert.deepEqual(cells(visual,'.request-summary .audit-stats strong'),['0','0','1','0','0']);
-    assert.equal(visual.querySelectorAll('.audit-issue').length,23);
+    assert.equal(visual.querySelectorAll('.audit-issue').length,28);
     const problem = page.query('.audit-issue[data-status="error"]');
     assert.match(problem.textContent, /Create order.*body\.order\.date.*#81/);
     problem.querySelector('.issue-toggle').click();
@@ -1679,7 +1756,7 @@ test('2.0 side panels read file inputs, show computed issues by platform and pre
     assert.doesNotMatch(problem.textContent,/_audit/);
     page.click('.platform-toggle');
     page.click('.platform-choice');
-    assert.equal(visual.querySelectorAll('.audit-issue:not([hidden])').length,20);
+    assert.equal(visual.querySelectorAll('.audit-issue:not([hidden])').length,25);
     page.click('[data-report-mode="raw"]');
     assert.deepEqual(JSON.parse(page.query('.report-raw pre').textContent),report);
     page.click('.audit-tabs > [role=tab]:last-child');
@@ -1762,7 +1839,7 @@ test('2.0 keeps unwrapped HAR notes visible and searchable while their annotatio
     }
     const report = await openSide(t,ui,'audit');
     assert.deepEqual(cells(report.query('.report-visual'),'.coverage-card strong'),['3','0','3']);
-    assert.equal(cells(report.query('.report-visual'),'.field-summary .audit-stats strong').at(-1),'29');
+    assert.equal(cells(report.query('.report-visual'),'.field-summary .audit-stats strong').at(-1),'31');
     assert.equal(JSON.stringify(ui.window.har.log),JSON.stringify(log));
 });
 
@@ -1780,7 +1857,7 @@ test('damaged 2.0 verdicts show local warnings and no success badge in either re
     ui.click('.audit-close');
     ui.click('.request-items [index="0"]',true);
     ui.click('.request-panel .tab[name="请求头"]');
-    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'.audit-verdict').slice(0,2),['审计缺失','—']);
+    assert.deepEqual(cells(ui.query('.request-panel .page.show'),'.audit-verdict').slice(0,2),['审计缺失','审计缺失']);
     const panel = await openSide(t,ui,'audit');
     assert.match(panel.query('.audit-warnings').textContent,/information/);
     assert.equal(panel.query('.report-title .audit-verdict'),null);

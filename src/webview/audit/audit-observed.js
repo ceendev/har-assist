@@ -63,13 +63,9 @@ function keyPart(name) {
     return !name || /[.[\]"\\]/.test(name) ? '[' + JSON.stringify(name) + ']' : '.' + name;
 }
 
-function observe(result, node, location, coverage) {
+function observe(node, location) {
     node.location = location;
     if (node.derived) node.derived = false;
-    if (coverage && !node.children?.length && (node.uncovered || !node.audit || !Object.keys(node.audit).length)) {
-        node.missing = true;
-        result.missing.push({status:'missing', entry:result.entry, index:result.index, node});
-    }
     return node;
 }
 
@@ -95,7 +91,13 @@ function takeCandidate(candidates, value, duplicate) {
     if (match >= 0) return candidates.splice(match,1)[0];
 }
 
-function matchBody(result, rows, audits, base, parent, coverage, {array, indexed, wrapper} = {}) {
+// Choose the verdict at this depth only. Descendants still match direct
+// annotations first, even if their parent used its $body fallback.
+function preferFallback(direct, fallback) {
+    return (!direct.verdict && fallback.verdict) || (direct.uncovered && !fallback.uncovered);
+}
+
+function matchBody(result, rows, audits, base, parent, {array, indexed, wrapper} = {}) {
     const byName = bodyIndex(result,audits,base,array);
     const fallback = wrapper && bodyIndex(result,wrapper.audit.children,wrapper.pointer + '/children',array);
     const counts = new Map();
@@ -105,19 +107,17 @@ function matchBody(result, rows, audits, base, parent, coverage, {array, indexed
         const duplicate = counts.get(name) > 1;
         const index = positions.get(name) || 0;
         positions.set(name,index + 1);
-        let direct = takeCandidate(byName.get(name) || indexed?.(name),value,duplicate);
-        let wrapped = takeCandidate(fallback?.get(name),value,duplicate);
-        // An annotation containing only an original note must not mask the
-        // fallback verdict. Keep its location for the remarks panel.
-        if (direct?.uncovered && wrapped && !wrapped.uncovered) [direct,wrapped] = [wrapped,direct];
-        const node = direct || wrapped || {};
+        const direct = takeCandidate(byName.get(name) || indexed?.(name),value,duplicate);
+        const wrapped = takeCandidate(fallback?.get(name),value,duplicate);
+        const primary = direct || wrapped || {};
+        const node = direct && wrapped && preferFallback(direct,wrapped) ? wrapped : primary;
         const path = parent + (array ? name : keyPart(name)) + (duplicate ? '[' + index + ']' : '');
         // A writer may label array items "items[0]" at the parent level.
         // Derive that key from the captured array; a literal sibling wins.
         const indexedItem = Array.isArray(value) && !node.audit && !duplicate
             ? suffix => !counts.has(name + suffix) && byName.get(name + suffix) : undefined;
-        const nested = children?.length ? matchBody(result,children,node.audit?.children,
-            node.pointer + '/children',path,coverage,{array:Array.isArray(value),indexed:indexedItem,wrapper:direct && wrapped}) : [];
+        const nested = children?.length ? matchBody(result,children,primary.audit?.children,
+            primary.pointer + '/children',path,{array:Array.isArray(value),indexed:indexedItem,wrapper:direct && wrapped}) : [];
         // The optional response extension is display-only. Match origins, but
         // keep its values, order and membership out of the request report.
         if (result.displayOnly) {
@@ -131,15 +131,16 @@ function matchBody(result, rows, audits, base, parent, coverage, {array, indexed
         node.children = nested;
         const location = {path,location:'请求体',name:path.slice(4).replace(/^\./,'')};
         // Two pointers can refer to the same recorded field. Keep both valid
-        // for reports but show the direct annotation only once in the tree.
+        // for reports but show the chosen annotation only once in the tree.
         if (direct && wrapped) {
-            wrapped.shadowed = true;
-            wrapped.value = value;
-            if (rawJSON !== undefined) wrapped.rawJSON = rawJSON;
-            if (wrapped.audit.children?.length) node.wrapped = wrapped;
-            observe(result,wrapped,location,false);
+            const other = node === direct ? wrapped : direct;
+            other.shadowed = true;
+            other.value = value;
+            if (rawJSON !== undefined) other.rawJSON = rawJSON;
+            if (other.audit.children?.length) direct.wrapped = wrapped;
+            observe(other,location);
         }
-        return observe(result,node,location,coverage);
+        return observe(node,location);
     });
 }
 
@@ -162,7 +163,7 @@ function alignURL(result, coverage) {
     if (host && (coverage || groups.requestHost.length)) {
         const node = groups.requestHost[0] || {name:'主机'};
         node.value = host;
-        groups.requestHost = [observe(result,node,{path:'url.host',location:'URL',name:node.name},coverage)];
+        groups.requestHost = [observe(node,{path:'url.host',location:'URL',name:node.name})];
     }
 
     const parent = groups.requestPath[0];
@@ -188,7 +189,7 @@ function alignURL(result, coverage) {
         const node = assigned.get(i) || {};
         if (typeof node.name !== 'string' || !node.name.trim()) node.name = '第 ' + (i + 1) + ' 段';
         node.value = value;
-        return observe(result,node,{path:'url.path.children[' + i + ']',location:'路径',name:node.name},coverage);
+        return observe(node,{path:'url.path.children[' + i + ']',location:'路径',name:node.name});
     });
     if (parent) {
         parent.value = recordedPath(url);
@@ -210,16 +211,16 @@ function alignPairs(result, key) {
         const node = annotated[i] || {name:pair.name,value:pair.value};
         const index = '[' + i + ']';
         const location = (key === 'headers' ? '请求头 ' : '参数 ') + index;
-        return [observe(result,node,{path:key + index + keyPart(pair.name),location,name:pair.name},true)];
+        return [observe(node,{path:key + index + keyPart(pair.name),location,name:pair.name})];
     });
 }
 
-function alignBody(result, {rows,array}, audits, base, coverage) {
+function alignBody(result, {rows,array}, audits, base) {
     // A real field named $body (or the one opaque row) takes precedence.
     const index = Array.isArray(audits) && rows.length && !rows.some(row => row.name === '$body')
         ? audits.findIndex(a => a?.name === '$body') : -1;
     const wrapper = index < 0 ? undefined : result.fields.get(base + '/' + index);
-    const fields = matchBody(result,rows,audits,base,'body',coverage,{array,wrapper});
+    const fields = matchBody(result,rows,audits,base,'body',{array,wrapper});
     if (!wrapper || result.displayOnly) return fields;
     // Legacy top-level arrays may use $body solely to index the elements.
     if (array && Object.keys(wrapper.audit).every(key => key === 'name' || key === 'children') &&
@@ -240,7 +241,7 @@ function alignResponse(response, nodes, childrenOf) {
         for (const child of childrenOf(node)) stack.push(child);
     }
     alignBody({fields, displayOnly:true}, textRows(response.content,response.headers),
-        response._audit.content, '/_audit/content', false);
+        response._audit.content, '/_audit/content');
 }
 
 function alignObserved(result, coverage) {
@@ -253,8 +254,8 @@ function alignObserved(result, coverage) {
     const audits = result.postFields;
     if (!coverage && !Array.isArray(audits)) return;
     const body = bodyRows(request,result.formParams);
-    result.groups.request = alignBody(result,body,audits,result.postBase,coverage);
+    result.groups.request = alignBody(result,body,audits,result.postBase);
     if (body.form) result.groups['obj.request.postData.params'] = result.groups.request;
 }
 
-module.exports = { alignObserved, alignResponse, pathRows };
+module.exports = { alignObserved, alignResponse, pathRows, preferFallback };

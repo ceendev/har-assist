@@ -15,7 +15,7 @@ test('body rows come from the original JSON, including unmatched leaves and exac
     const [order] = first.groups.request;
     const fields = childFields(order);
     assert.deepEqual(fields.map(n => n.name), ['date','untested','amount','literal.key','items']);
-    assert.equal(order.missing, undefined);
+    assert.equal(order.missing, true);
     assert.equal(fields[0].audit.status, 'error');
     assert.equal(fields[1].missing, true);
     assert.equal(fields[2].audit.expected, 100);
@@ -24,7 +24,10 @@ test('body rows come from the original JSON, including unmatched leaves and exac
     assert.equal(fields[3].value, null);
     assert.deepEqual(childFields(fields[4]).map(n => n.name), ['[0]','[1]']);
     const paths = first.missing.map(issue => fieldLocation(first,issue.node).path);
-    assert.deepEqual(paths.filter(p => p.startsWith('body')),['body.order.untested','body.order["literal.key"]','body.order.items[0].n','body.order.items[1]']);
+    assert.deepEqual(paths.filter(p => p.startsWith('body')),[
+        'body.order','body.order.untested','body.order.amount.unitPrice','body.order.amount.quantity',
+        'body.order["literal.key"]','body.order.items','body.order.items[0]','body.order.items[0].n','body.order.items[1]'
+    ]);
     assert.equal(file.issues.find(i => i.pointer === fields[2].pointer).node.value, fields[2].value);
     assert.equal(file.summary.unaudited, 1);
     assert.deepEqual(file.warnings, []);
@@ -164,7 +167,7 @@ test('whole-body verdicts coexist with repeats and structured fields, while a li
             ['tag','one','/_audit/postData/1/children/0',false,false],
             ['tag','two','/_audit/postData/0',false,false],
             ['x','',undefined,false,true],
-            ['parsed',0,'/_audit/postData/1/children/2',true,false]
+            ['parsed',0,'/_audit/postData/1/children/2',true,true]
         ]);
     }
     const [obj] = inspect({text:'{"id":0}'},[{name:'$body',status:'passed'}]);
@@ -204,7 +207,7 @@ test('direct body annotations take priority without dropping deeper $body eviden
     assert.deepEqual(details.map(n=>[n.name,n.value,n.derived]),[['free',25,true],['total',64,true]]);
     assert.equal(details[1].pointer,'/_audit/postData/1/children/0/children/0/children/1');
     assert.equal(result.issues[0].node,details[1]);
-    assert.equal(result.missing.length,0);
+    assert.deepEqual(result.missing.map(i=>i.node),[device,details[0]]);
 });
 
 test('observed JSON takes precedence over a stale form MIME type, with named array children and literal keys kept distinct', () => {
@@ -265,7 +268,7 @@ test('file audit mode detects uncovered host, exact path segments, headers, quer
     assert.equal(local.requests[1],undefined);
 });
 
-test('malformed labels and producer-defined missing status never disable browsing or become inferred gaps', () => {
+test('malformed labels stay browsable and an invalid status leaves the field without a verdict', () => {
     const log = sample();
     const request = log.entries[0].request;
     request._audit.url.path.children[0].name = {toString:0};
@@ -273,7 +276,8 @@ test('malformed labels and producer-defined missing status never disable browsin
     request._audit.url.host.status = 'missing';
     const file = inspectLog(log);
     const first = file.requests[0];
-    assert.equal(first.missing.length,1);
+    assert.equal(first.missing.length,6);
+    assert.equal(first.missing[0].node,first.groups.requestHost[0]);
     assert.equal(first.groups.requestHost[0].name,'主机');
     assert.equal(childFields(first.groups.requestPath[0])[0].name,'第 1 段');
     assert.match(file.warnings.join(' '),/host 的 status 无效/);
@@ -292,8 +296,8 @@ test('report checks independent nodes once and resolves original positions witho
     assert.equal(first.issues.length,5);
     assert.equal(second.issues.length,1);
     assert.equal(third.provided, false);
-    assert.deepEqual(result.requests.map(r=>r.missing.length),[1,13,3]);
-    assert.equal(result.missing.length,17);
+    assert.deepEqual(result.requests.map(r=>r.missing.length),[5,14,3]);
+    assert.equal(result.missing.length,22);
     assert.equal(result.issues.length,6);
     assert.equal(result.issues.find(i => i.pointer === '/queryString/1/_audit').node.audit, log.entries[0].request.queryString[1]._audit);
     assert.equal(result.issues.find(i => !i.pointer).entry,log.entries[1]);
@@ -354,9 +358,9 @@ test('an exact AUDITHAR declaration and both version minimums enable coverage wi
     for (const [har,version] of [['1.2','2.0'], ['1.10','2.0.1'], ['2.0','3.0']]) {
         const comment = JSON.stringify({engine:'AUDITHAR',version});
         const file = readLog({...log,version:har,comment});
-        assert.deepEqual(file.requests.map(r => r?.missing.length), [13,13,3]);
+        assert.deepEqual(file.requests.map(r => r?.missing.length), [14,14,3]);
         assert.ok(file.requests.every(r => !r.provided));
-        assert.equal(file.missing.length,29);
+        assert.equal(file.missing.length,31);
         assert.equal(file.summary.unaudited,0);
         assert.deepEqual(file.warnings,[]);
     }
@@ -382,7 +386,7 @@ test('2.0 reads the order example from original comment strings and derives the 
     assert.deepEqual(file.summary,{requests:3,passed:7,failed:2,unaudited:1,unauditable:1,errors:1});
     assert.deepEqual(file.requestCounts,{passed:0,failed:0,unaudited:1,unauditable:0,errors:0});
     assert.deepEqual(file.requests.map(r => r.provided),[true,true,false]);
-    assert.deepEqual(file.requests.map(r => r.missing.length),[1,13,3]);
+    assert.deepEqual(file.requests.map(r => r.missing.length),[5,14,3]);
     assert.equal(file.issues.length,6);
     assert.equal(file.issues.find(i => i.status === 'error').node.audit.code,'INVALID_DATE');
     assert.equal(file.requests[0].platform,'Demo');
@@ -421,7 +425,7 @@ test('2.0 keeps the right decisions and display IDs when identical entries and p
     assert.deepEqual(remaining.summary,{requests:2,passed:6,failed:1,unaudited:1,unauditable:1,errors:1});
     assert.equal(remaining.requestCounts.unaudited,0);
     assert.equal(remaining.requests[1].groups['obj.request.queryString'][0].audit.status,'passed');
-    assert.equal(remaining.missing.length,4);
+    assert.equal(remaining.missing.length,8);
     assert.ok(remaining.issues.every(i=>i.entry===remaining.log.entries[1]));
     assert.deepEqual(remaining.warnings,[]);
 });
@@ -459,7 +463,7 @@ test('2.0 keeps sibling results for damaged nodes and counts empty annotations a
     r.headers[1].comment = JSON.stringify({comment:'内容类型备注'});
     r.queryString[1].comment = JSON.stringify({status:'missing'});
     const damaged = readLog(log);
-    assert.equal(damaged.requests[0].missing.length,5);
+    assert.equal(damaged.requests[0].missing.length,8);
     assert.equal(damaged.summary.failed,1);
     assert.equal(damaged.summary.unaudited,1);
     assert.equal(damaged.summary.errors,1);
@@ -469,18 +473,18 @@ test('2.0 keeps sibling results for damaged nodes and counts empty annotations a
         const empty = sampleV2('context-only');
         empty.entries[0].request.headers[0].comment = comment;
         const file = readLog(empty);
-        assert.equal(file.missing.length,29,comment);
+        assert.equal(file.missing.length,31,comment);
         assert.equal(file.requests[0].provided,false,comment);
     }
     r.postData.comment = '{"fields":{}}';
     const brokenBody = readLog(log);
-    assert.equal(brokenBody.requests[0].missing.length,10);
+    assert.equal(brokenBody.requests[0].missing.length,11);
     assert.equal(brokenBody.summary.errors,0);
     assert.match(brokenBody.warnings.join(' '),/postData.*fields/);
     r.comment = '{"url":{"path":[{"status":"passed"}]},"postData":[{"name":"order","status":"passed"}]}';
     const badPath = readLog(log);
     assert.match(badPath.warnings.join(' '),/url.*path/);
-    assert.equal(badPath.requests[0].missing.length,10);
+    assert.equal(badPath.requests[0].missing.length,11);
 });
 
 test('2.0 file exceptions remain separate from recalculated issues and mixed 1.0 or response data stays inactive', () => {
@@ -502,7 +506,7 @@ test('2.0 file exceptions remain separate from recalculated issues and mixed 1.0
     assert.deepEqual(file.issues.filter(i=>i.fileLevel).map(i=>i.item),errors);
     assert.deepEqual(file.summary,{requests:3,passed:7,failed:2,unaudited:1,unauditable:1,errors:1});
     assert.equal(file.requestCounts.errors,0);
-    assert.equal(file.missing.length,17);
+    assert.equal(file.missing.length,22);
     assert.equal(file.requests[0].groups.response,undefined);
     assert.equal(file.context.stale,undefined);
     assert.equal(file.scripts.stale,undefined);
@@ -583,24 +587,28 @@ test('an empty direct field can fall back to valid $body evidence, without suppr
     assert.equal(missing.missing,true);
     assert.equal(first.counts.failed,1);
     assert.equal(first.issues[0].node,sku);
-    assert.equal(file.missing.length,25);
+    assert.equal(first.groups.request[0].missing,true);
+    assert.equal(file.missing.length,27);
 });
 
-test('2.0 only counts groups with actual analysis, ignoring empty, invalid and note-only descendants', () => {
+test('2.0 checks each visible field for a verdict independently of whether analysis was provided', () => {
     const log = sampleV2('context-only');
     const header = log.entries[0].request.headers[0];
-    for (const child of [{}, {comment:'原备注'}, {children:[{name:'x',comment:'原备注'}]},
-        {name:'x',value:1,status:'invalid'}, {children:[{status:'error'}]}]) {
+    for (const [child,extra,provided] of [
+        [{},1,false],
+        [{comment:'原备注'},1,false],
+        [{children:[{name:'x',comment:'原备注'}]},2,false],
+        [{name:'x',value:1,status:'invalid'},1,false],
+        [{children:[{status:'error'}]},2,false],
+        [{name:'parts',children:[{name:'port',status:'passed'}]},1,true],
+        [{name:'port',value:0},1,true],
+        [{name:'port',status:'passed'},0,true]
+    ]) {
         header.comment = JSON.stringify({children:[child]});
         const file = readLog(log);
-        assert.equal(file.missing.length,29,header.comment);
-        assert.equal(file.requests[0].provided,false,header.comment);
-    }
-    for (const child of [{name:'parts',children:[{name:'port',status:'passed'}]}, {name:'port',value:0}]) {
-        header.comment = JSON.stringify({children:[child]});
-        const file = readLog(log);
-        assert.equal(file.missing.length,28);
-        assert.equal(file.requests[0].provided,true);
+        assert.equal(file.requests[0].groups['obj.request.headers'][0].missing,true);
+        assert.equal(file.missing.length,31 + extra,header.comment);
+        assert.equal(file.requests[0].provided,provided,header.comment);
     }
 });
 
@@ -669,7 +677,7 @@ test('2.0 flags wrong property types and omits invalid conclusions without dropp
         'headers/0/comment/comment','/comment 缺少原因','headers/1/comment 缺少原因']) assert.ok(messages.includes(path),path);
     assert.deepEqual(file.issues.map(i => i.item?.code),['IO']);
     assert.equal(file.summary.passed,1);
-    assert.equal(file.missing.length,28);
+    assert.equal(file.missing.length,30);
     assert.equal(file.requestCounts.errors,0);
     assert.equal(file.requests[0].provided,true);
     entry.request.comment = '{"status":"error"}';

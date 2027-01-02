@@ -83,7 +83,9 @@ function renderTable(container, nodes, scope) {
             toggle.type = 'button';
             toggle.setAttribute('aria-label', '展开或折叠 ' + display(node.name));
             toggle.setAttribute('aria-expanded', 'true');
-            toggle.addEventListener('click', () => {
+            toggle.addEventListener('click', event => {
+                // A double-click on the arrow has already toggled it once.
+                if (event.detail > 1) return;
                 const open = toggle.getAttribute('aria-expanded') !== 'true';
                 toggle.setAttribute('aria-expanded', String(open));
                 let hiddenBelow = open ? Infinity : depth;
@@ -93,6 +95,12 @@ function renderTable(container, nodes, scope) {
                     r.hidden = level > hiddenBelow;
                     if (!r.hidden && r.querySelector('.audit-toggle[aria-expanded="false"]')) hiddenBelow = level;
                 }
+            });
+            row.addEventListener('dblclick', event => {
+                // Interactive notes can contain controls inside a shadow root.
+                if (event.button !== 0 || event.defaultPrevented || event.composedPath().some(el =>
+                    el.matches?.('button, input, select, textarea, label, summary'))) return;
+                toggle.click();
             });
             name.append(toggle);
             for (let i = children.length - 1; i >= 0; i--) stack.push({node: children[i], depth: depth + 1});

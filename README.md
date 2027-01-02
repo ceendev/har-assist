@@ -11,7 +11,7 @@
 Open a `.har` file to inspect requests and responses in a read-only editor.
 Harcat can open large captures that exceed VS Code's text-document size limit.
 
-Harcat 0.2.5 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
+Harcat 0.2.6 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
 comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
 Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
 
@@ -82,15 +82,18 @@ See the [CLI guide](src/cli/README.md) for link lifetime, JSON output and exit c
   in **备注** and find them with the **备注** or **全部** search scope.
 - Inspect the request host, path, query parameters and headers. Audited fields
   expand into a nine-column tree with values and expected values side by side.
-  Hover over descriptions, inputs, algorithms and additional information to read
-  full notes and interact with rendered HTML.
+  Double-click a parent row or click its arrow to fold or expand the branch.
+  Nested rows retain their folded state. Hover over descriptions, inputs,
+  algorithms and additional information to read full notes and interact with
+  rendered HTML.
 - A light teal background identifies child fields derived by the audit in
   field trees and reports. In a request body, JSON objects and arrays with
   members show `-` in the value column. Expand the row to read each member.
   A string keeps its captured value even when the audit adds child fields.
-- In audit mode, **审计缺失** marks captured fields without matching audit
-  information. **未审计** is an explicit decision from the producer. Both the
-  Inspector and detached editors build the body tree from `request.postData`.
+- When checking coverage, Harcat counts every request field without its own
+  valid verdict as **审计缺失**. This includes parents and children decoded by
+  the audit. A parent and two children with no verdicts count as three gaps,
+  even when folded. **未审计** is an explicit verdict from the producer.
 - Inspect and search multipart form fields even when the HAR saved only the
   request body text. A `$body` audit can keep its overall verdict alongside
   individual field results. The original body stays available in the viewer.
@@ -173,9 +176,9 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Harcat 只读展示
 从 [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=suminwell.harcat) 安装 Harcat，也可从 [GitHub Releases](https://github.com/ceendev/harcat/releases) 下载 VSIX。使用[旧扩展](CHANGELOG.md#021)的用户需要单独安装 Harcat 并禁用旧扩展。若打开文件时仍使用旧扩展，可在「重新打开编辑器的方式」中为 `*.har` 选择 Harcat 作为默认编辑器。自定义快捷键请使用 `harcat.open`。以下示例使用 2.0 格式的合成订单。
 
 1. 打开[订单样例](docs/examples/har-audit-2.0.example.har)。点击「上下文」，左侧的 `har-audit-2.0.example.har - [上下文]` 会展开 `app` 和 `order`。点击「审计」，右侧的 `har-audit-2.0.example.har - [审计]` 可切换「报告」和「脚本」。每个脚本以名称作为子选项卡，选中后可查看说明和只读源码。
-2. 点第一行「报告」列的「6 项」查看本次请求的统计和待办。第二行重试有 14 项待办。第三行未提供审计，仍可查看本地发现的 3 项缺失。普通 HAR 隐藏报告列。
+2. 点第一行「报告」列的「10 项」查看本次请求的统计和待办。第二行重试有 15 项待办。第三行未提供审计，仍可查看本地发现的 3 项缺失。普通 HAR 隐藏报告列。
 3. 双击第一行，Inspector 顶部的 URL 左侧会显示 `#1`。向左拖动分隔条，最窄时只保留 ID 列。点击 ID 可以切换请求。请求列表、Inspector 和报告使用同一编号，依次取有效的 `AuditEntry.id`、Reqable 的 `_id` 或从 1 开始的原始序号。筛选不会改变编号。
-4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。点击名称旁的箭头可折叠，拖动表头分隔线可调整列宽，横向滚动时保留名称列。
+4. 在请求面板选择「主机」「路径」「参数」或「请求头」。审计表依次显示**名称、值、预期值、归属、描述、输入、算法、补充信息、审计结果**。子项默认全部展开。**双击父行**或单击名称旁的箭头即可折叠或展开，重新展开时保留子项的折叠状态。拖动表头分隔线可调整列宽，横向滚动时保留名称列。
 5. 选择「请求体 → 审计」。`order` 是一个对象，「值」列显示 `-`，展开后可逐行查看原始字段。`order.quantity` 保留原底色。`amount` 保留原值 `90`，其下的 `unitPrice` 和 `quantity` 是审计额外解析的子字段，两行都用**淡青色底纹**标出。
 6. 在「算法」单元格或浮窗中点击「单价 × 数量」。两处都会显示复核结果 `100`，原始值 `90` 和「未通过」结论保持不变。双击「审计」按钮所在的标题栏可在独立标签页查看审计树。JSON、文本、Hex 等模式仍查看原始正文。
 
@@ -189,20 +192,22 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Harcat 只读展示
 
 ### 审计缺失和未审计
 
-当 HAR 版本至少为 `1.2`，且 `log.comment` 一次解码得到的对象包含 `engine: "AUDITHAR"` 和至少为 `"2.0"` 的 `version` 时，Harcat 会逐条核对实际主机、路径段、查询参数、请求头和正文。即使只有文件声明也会检查缺失。[仅上下文样例](docs/examples/har-audit-2.0.context-only.har) 可查到 29 项缺失。1.0 文件仍由 `log._audit` 开启缺失检查。
+当 HAR 版本至少为 `1.2`，且 `log.comment` 一次解码得到的对象包含 `engine: "AUDITHAR"` 和至少为 `"2.0"` 的 `version` 时，Harcat 会逐条核对实际主机、路径段、查询参数、请求头和正文。即使只有文件声明也会检查缺失。[仅上下文样例](docs/examples/har-audit-2.0.context-only.har) 可查到 31 项缺失。1.0 文件仍由 `log._audit` 开启缺失检查。
 
 | 情况 | 页面显示 | 统计方式 |
 | --- | --- | --- |
-| 实际字段找不到对应的审计信息 | 审计缺失，缺少的审计列显示 `—` | 计入本地缺失和待办 |
+| 字段没有自己的有效审计结论 | 审计缺失，缺少的审计列显示 `—` | 计入本地缺失和待办 |
 | 生产者明确标记为未审计 | 未审计 | 计入生产者的未审计结论 |
-| 对象或数组仅用于组织子字段 | 结论显示 `—` | 逐个检查子项，父级不重复计数 |
+| 父项有子字段，但自身没有结论 | 父项显示审计缺失 | 父项计 1 项缺失，子项逐个检查 |
 | 文件未保存正文 | 不从审计树生成正文 | 保留报告中的结论，无法推断未记录的正文还有哪些字段 |
+
+每个请求字段单独计数，包括父项、原始子字段、数组元素和审计额外解析出的子字段。比如 `disk`、`disk.free` 和 `disk.total` 都没有结论，就计 3 项缺失。如果 `disk` 标了「未审计」，两个子字段没有结论，则计 1 项未审计和 2 项缺失。折叠表格不会改变统计。
 
 启用缺失检查后，文件报告和单条请求报告的「字段统计」都会显示「审计缺失」，即使计数为 0。文件报告的问题清单中，缺失数为 0 时对应的筛选按钮会置灰。
 
 Inspector 和独立正文页使用同一份字段列表。请求体的顶层字段取自 `request.postData`。有成员的 JSON 对象和数组在「值」列显示 `-`，折叠后也保持不变。空对象和空数组显示 `{}` 和 `[]`，内容恰好为短横线的字符串显示 `"-"`。可在「文本」模式查看完整正文。原生子字段、数组元素和 URL 路径段保留原底色。
 
-已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。额外子字段不会增加本地缺失数。Harcat 不会改写原文件。
+已匹配的字段下还会列出审计额外解析的子字段，排在同级原始字段之后。审计树、单条请求待办和文件问题清单用相同的淡青色底纹表示这种来源。底色只表示来源，审计结果仍看「审计结果」列。Harcat 不会改写原文件。
 
 ### 查看 multipart 表单
 
@@ -216,9 +221,9 @@ Inspector 和独立正文页使用同一份字段列表。请求体的顶层字�
 
 拖动标题栏可以移动窗口，拖动任意边或角可以调整大小。双击标题栏或点击右上角的最大化按钮，报告会铺满当前 HAR 标签页。再次操作即可还原，搜索条件和已展开的详情会保留。
 
-![单条请求的 6 项待办，展开 order.amount 对比值 90 与预期值 100](docs/images/har-audit-2.0-request.png)
+![单条请求的 10 项待办，展开 order.amount 对比值 90 与预期值 100](docs/images/har-audit-2.0-request.png)
 
-- **字段统计**分列显示独立字段结论和审计缺失。整条请求的问题也会列入待办，但不计入字段统计。示例第二条请求有 1 项整条「未审计」和 13 项字段「审计缺失」，可分别筛选。
+- **字段统计**分列显示独立字段结论和审计缺失。整条请求的问题也会列入待办，但不计入字段统计。示例第二条请求有 1 项整条「未审计」和 14 项字段「审计缺失」，可分别筛选。
 - **搜索待办**可以按名称、位置、值、预期值、归属或路径查找。存在多种状态时可叠加筛选。例如选择「未通过」后输入 `amount`，即可定位到订单金额。这里的筛选不影响主列表。
 - **滚动查看**较长的待办列表、请求详情和字段值。窗口较矮时，统计和待办一起滚动，标题栏始终可见。
 - **展开一行**可对比完整值，阅读补充信息、描述、输入和算法，查看字段路径和原始引用。位置中的方括号使用 HAR 数组从 0 开始的下标，`参数 [1]` 指第二个参数，即使同名也能区分。按 `Esc` 关闭弹窗。
@@ -231,8 +236,8 @@ Inspector 和独立正文页使用同一份字段列表。请求体的顶层字�
 
 - **请求审计**按请求计数。样例共有 3 次请求，2 次提供审计，1 次未提供。第二条请求明确给出「未审计」，因此计入「提供审计」。第三条只有编号和备注，计入「未提供审计」。
 - **请求统计**只统计整条请求的独立结论。2.0 文件从 `request.comment` 解码后的 `status` 读取该结论。若所有请求都只提供字段结论，这五项计数就都是 0。样例只有第二条请求提供了 `AuditRequest.status`。
-- **字段统计**展示五类独立字段结论，另列本地缺失。样例有 12 项独立结论和 17 项缺失，合计 29 项。1.0 文件中的原始统计与字段树不一致时会额外展示复核结果。
-- **问题清单**可同时按状态、平台和版本筛选。右侧平台菜单按问题组计数，筛选只影响清单，顶部统计始终覆盖全文件。样例的 23 项问题中有 17 项审计缺失，选中 `Demo` 后可见其中 14 项。
+- **字段统计**展示五类独立字段结论，另列本地缺失。样例有 12 项独立结论和 22 项缺失，合计 34 项。1.0 文件中的原始统计与字段树不一致时会额外展示复核结果。
+- **问题清单**可同时按状态、平台和版本筛选。右侧平台菜单按问题组计数，筛选只影响清单，顶部统计始终覆盖全文件。样例的 28 项问题中有 22 项审计缺失，选中 `Demo` 后可见其中 19 项。相同问题合并显示时，「共出现」保留每次请求中实际发生的次数。
 - **展开问题**可按请求编号查看每次出现的值、预期值、说明和已有引用。平台、版本、请求名、问题层级、字段路径和引用位置、归属、状态及错误码都一致的问题合并展示。文件级异常及无法定位的引用单独列出。
 
 遇到异常可展开「审计数据提示」查看具体位置。2.0 的某个节点损坏时，其他有效节点仍可查看。符合识别条件的更高版本会按已知字段读取。旧版 `_audit` 遇到未知版本时只展示原始报告和提示。
@@ -279,7 +284,7 @@ for versioning, verification and retries.
 ## License and attribution
 
 Harcat is released under GPL-3.0 and retains the original project's license
-and copyright notices. See the [source for 0.2.5](https://github.com/ceendev/harcat/tree/v0.2.5)
+and copyright notices. See the [source for 0.2.6](https://github.com/ceendev/harcat/tree/v0.2.6)
 and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The Harcat icon was created specifically for this project without using the

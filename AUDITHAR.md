@@ -60,7 +60,7 @@ interface RequestAudit {
 
 - `RequestAudit.id` 是文件内唯一的非空字符串，`name` 是可读名称。相同逻辑请求允许同名。`platform` 与 `ownership` 由生产者自由命名。
 - 头和查询参数直接使用外层 `name`、`value`。其余节点用 `value` 表示实测值，`expected` 表示预期值。保留原始类型，区分缺省、`null`、`""`、`0`、`false` 和数字字符串。保留 JSON 数字精度，避免把大整数先转为有损浮点数。采集到的字符串标识符仍写成字符串。
-- 主机审计写在 `request._audit.url.host`。路径审计写在 `request._audit.url.path`，它是一个对象。分段审计按路径原序放入 `path.children`。建议子项名称使用 `segment[0]`、`segment[1]`，部分覆盖时保留原段编号。例如 `/v1/orders` 只审计第二段，可写 `"path": {"children": [{"name":"segment[1]","value":"orders","status":"passed"}]}`。第一段将显示「审计缺失」。编码斜杠 `%2F` 保留在同一段。
+- 主机审计写在 `request._audit.url.host`。路径审计写在 `request._audit.url.path`，它是一个对象。分段审计按路径原序放入 `path.children`。建议子项名称使用 `segment[0]`、`segment[1]`，部分覆盖时保留原段编号。例如 `/v1/orders` 只审计第二段，可写 `"path": {"children": [{"name":"segment[1]","value":"orders","status":"passed"}]}`。路径父项和第一段都将显示「审计缺失」。编码斜杠 `%2F` 保留在同一段。
 - 查询参数只在 `request.queryString[i]._audit` 标注，请求头同理。保留同名项的原始顺序，无需另写 `url.query`。
 - [HAR 1.2 的 request](https://github.com/ahmadnassri/har-spec/blob/master/versions/1.2.md#request) 中 `postData` 是可选项。要核对正文覆盖情况，请保存 `request.postData.mimeType`，并按格式提供 `text` 或 `params`。正文审计统一写在 `request._audit.postData`。不改写已保存的正文和编码。
 - JSON 对象按同层原始键名对应，嵌套字段写入父项的 `children`。键名里的点号和方括号按字面匹配。数组元素按下标命名为 `[0]`、`[1]`。顶层数组可用 `$body` 的 `children` 标注元素。表单同名字段保留出现顺序并写出各自的值，以便只审计部分字段时准确对应。非结构化正文按 `$body` 整体展示。
@@ -92,7 +92,7 @@ Harcat 优先读取非空的 `postData.params`。对于只有 `text` 的 `multip
 ]
 ```
 
-- `$body` 父行保留整体结论，「值」显示 `-`。每个原始字段按实际顺序展示一次。直接标注优先，未标注的字段再匹配 `$body.children`。示例中的 `sku` 显示「通过」，`disk` 显示「未审计」，开启文件审计时 `notes` 显示「审计缺失」。只有额外计算出的 `checksum` 带淡青色底纹。
+- `$body` 父行保留整体结论，「值」显示 `-`。每个原始字段按实际顺序展示一次。直接标注的有效结论优先，缺少结论时再匹配 `$body.children`。示例中的 `sku` 显示「通过」，`disk` 显示「未审计」，开启文件审计时 `notes` 和 `checksum` 各计 1 项「审计缺失」。只有额外计算出的 `checksum` 带淡青色底纹。
 - 整体结论不传给子项。报告仍按生产者写入的独立结论和原始指针统计。例如上面 `disk` 的引用是 `/_audit/postData/0/children/0`。避免对同一项重复写入结论。
 - 如果正文顶层确实存在名为 `$body` 的字段，优先按字面字段匹配。顶层 JSON 数组仅用 `$body.children` 标注元素、没有整体信息时，沿用原有的元素列表。
 
@@ -113,7 +113,7 @@ Harcat 优先读取非空的 `postData.params`。对于只有 `text` 的 `multip
 }
 ```
 
-父行显示 `25/64`，展开后两条子项带有淡青色底纹。示例中只有父行有独立结论，计入一项「未审计」。`ownership` 仅用于标注归属。省略 `children` 时，查看器保留原字符串，不根据斜杠或算法说明自行拆分。
+父行显示 `25/64`，展开后两条子项带有淡青色底纹。启用缺失检查时，示例中父行计 1 项「未审计」，两个子字段各计 1 项「审计缺失」。如果父行也省略 `status`，则共计 3 项缺失。`ownership` 仅用于标注归属。省略 `children` 时，查看器保留原字符串，不根据斜杠或算法说明自行拆分。
 
 ### 同名参数示例
 
@@ -141,16 +141,16 @@ Harcat 优先读取非空的 `postData.params`。对于只有 `text` 的 `multip
 | `unauditable` | 缺少独立依据，无法作出判断 | `unauditable` |
 | `error` | 尝试执行时发生异常 | `errors` |
 
-`unauditable` 和 `error` 必须用 `information` 说明原因。生产者只写上表的五种状态。「审计缺失」由查看器根据实测字段计算，无需在 `status`、`summary` 或问题清单中写入 `missing`。
+`unauditable` 和 `error` 必须用 `information` 说明原因。生产者只写上表的五种状态。「审计缺失」由查看器按请求字段逐项计算，无需在 `status`、`summary` 或问题清单中写入 `missing`。
 
-只统计带有**独立结论**的节点。纯分组、由子树汇总出的状态、重复展示的计算依据均省略 `status`。有独立校验的复合字段和有独立校验的子字段各计一次。没有独立结论的父节点可根据子项提示问题，不重复计数。整条请求的独立状态写入 `RequestAudit.status`，与字段统计分开。
+生产者的 `summary` 只统计带有**独立结论**的字段。父项和子项的独立结论各计一次。没有独立结论时省略 `status`，Harcat 会将该字段列为审计缺失。整条请求的独立状态写入 `RequestAudit.status`，与字段统计分开。
 
 ### 审计缺失和未审计
 
-存在 `log._audit` 时，Harcat 根据采集到的主机、每段路径、查询参数、请求头和请求体字段检查覆盖情况。实际字段没有对应的审计信息时，查看器将其列为「审计缺失」。明确标注 `status: "unaudited"` 的节点才有「未审计」结论。
+存在 `log._audit` 时，Harcat 根据采集到的主机、每段路径、查询参数、请求头和请求体字段检查覆盖情况。字段缺少自己的有效结论时，查看器将其列为「审计缺失」。明确标注 `status: "unaudited"` 的节点才有「未审计」结论。
 
 - 没有文件报告时，仍可读取局部审计，不计算缺失。
-- 纯分组按子项检查，审计额外解析的子字段不增加缺失数。
+- 每层父项、数组元素、原始子字段和审计额外解析的子字段分别检查。只含说明或子项的父字段也计 1 项缺失。同一表单字段在「参数」和「请求体」中各显示一次，统计只计一次。
 - 没有保存正文时，保留生产者报告中的结论。查看器无法推断未记录的字段，也不会用审计内容补造原始正文。
 
 ## ReportAudit

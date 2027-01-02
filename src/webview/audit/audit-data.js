@@ -3,7 +3,7 @@ const { stringify, isNumber } = require('lossless-json');
 const { own, record, parseExact } = require('./audit-json');
 const { declaration, readEntry } = require('./audit-v2');
 const { displayIds } = require('./request-ids');
-const { alignObserved, alignResponse, pathRows } = require('./audit-observed');
+const { alignObserved, alignResponse, pathRows, preferFallback } = require('./audit-observed');
 const { formParams } = require('../viewer/form-params');
 function parseAuditJSON(text) {
     // Keep the native parser for ordinary captures. Retain only numbers that
@@ -81,15 +81,9 @@ function childFields(node) {
 function tableChildren(node) {
     if (node.mergedChildren) return node.mergedChildren;
     if (!node.children) return auditChildren(node);
-    if (!node.audit?.children?.length && !node.wrapped) return node.children;
+    if (!node.audit?.children?.length) return node.children;
     // Keep the recorded order and count separate from the extra analysis.
     const extra = auditChildren(node).filter(child => child.derived);
-    if (node.wrapped) {
-        const names = new Set(extra.map(child => child.name));
-        for (const child of auditChildren(node.wrapped)) {
-            if (child.derived && !names.has(child.name)) extra.push(child);
-        }
-    }
     return extra.length ? node.children.concat(extra) : node.children;
 }
 // Raw children were paired by matchBody. Pair the additional analysis by
@@ -97,8 +91,9 @@ function tableChildren(node) {
 function mergeDerived(root) {
     const stack = [[root, root.wrapped]];
     while (stack.length) {
-        const [node, fallback] = stack.pop();
-        const extra = auditChildren(node).filter(child => child.derived);
+        const [primary, fallback] = stack.pop();
+        const node = primary.shadowed ? fallback : primary;
+        const extra = auditChildren(primary).filter(child => child.derived);
         const positions = new Map();
         for (let i = extra.length - 1; i >= 0; i--) {
             const {name} = extra[i];
@@ -113,11 +108,11 @@ function mergeDerived(root) {
                 continue;
             }
             const direct = extra[pos];
-            const useFallback = direct.uncovered && !child.uncovered;
+            const useFallback = preferFallback(direct,child);
             const other = useFallback ? direct : child;
             if (useFallback) extra[pos] = child;
             other.shadowed = true;
-            if (auditChildren(other).length) stack.push([extra[pos],other]);
+            if (auditChildren(other).length) stack.push([direct,child]);
         }
         node.mergedChildren = node.children?.length ? node.children.concat(extra) : extra;
     }
@@ -234,14 +229,14 @@ function requestWarning(file, result, message) {
     file.warnings.push('entries[' + result.index + '] ' + message);
 }
 
-function* requestFields(groups) {
+function* requestFields(groups, childrenOf) {
     // Form parameters are an alternate view of the same request body.
     const stack = [groups.requestHost, groups.requestPath, groups['obj.request.queryString'],
         groups['obj.request.headers'], groups.request].flat().reverse();
     while (stack.length) {
         const node = stack.pop();
-        if (node.audit) yield node;
-        const children = auditChildren(node);
+        yield node;
+        const children = childrenOf(node);
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
 }
@@ -283,18 +278,28 @@ function inspectRequest(file, entry, index) {
     const groups = producerGroups(result, decoded);
     result.groups = groups;
     // Capture all producer locations before joining the raw field tree.
-    for (const node of requestFields(groups)) {
+    for (const node of requestFields(groups, auditChildren)) {
         const { audit, pointer } = node;
+        if (!audit) continue;
         result.fields.set(pointer, node);
         const before = result.warnings.length;
         validateNode(audit, pointer, warn, decoded ? ['code','comment'] : []);
         validateArray(audit, 'children', pointer, warn);
         if (result.warnings.length > before) file.invalid.add(audit);
+        node.verdict = hasVerdict(file,audit);
     }
-    if (decoded) checkCoverage(result.fields, file.invalid);
+    if (decoded) checkAnnotations(result.fields, file.invalid);
     alignObserved(result, file.hasReport);
-    if (decoded) {
-        for (const node of result.fields.values()) if (node.wrapped) mergeDerived(node);
+    for (const node of result.fields.values()) if (node.wrapped) mergeDerived(node);
+
+    // Walk the same merged tree as the Inspector. A parent, a captured
+    // child and an audit-derived child each need their own verdict.
+    if (file.hasReport) {
+        for (const node of requestFields(groups, tableChildren)) {
+            if (node.verdict) continue;
+            node.missing = true;
+            result.missing.push({status:'missing', entry, index, node, pointer:node.audit && node.pointer});
+        }
     }
 
     // Keep independent findings even if their raw data was not captured.
@@ -304,7 +309,7 @@ function inspectRequest(file, entry, index) {
         if (node.uncovered || (decoded && node.shadowed)) continue;
         provided = true;
         const { status } = node.audit;
-        if (validStatus(status)) {
+        if (node.verdict) {
             result.counts[countKey(status)]++;
             file.summary[countKey(status)]++;
             if (status !== 'passed') result.issues.push({ status, entry, index, node, pointer:node.pointer });
@@ -314,9 +319,9 @@ function inspectRequest(file, entry, index) {
     if (result.provided || file.hasReport) return result;
 }
 
-// The map is in pre-order. Validate leaves first so a chain of empty
-// wrappers or notes cannot make an observed field look covered.
-function checkCoverage(fields, invalid) {
+// An annotation can provide analysis or help match a fallback even when
+// the field has no independent verdict. Check the children first.
+function checkAnnotations(fields, invalid) {
     for (const node of [...fields.values()].reverse()) {
         const {audit} = node;
         const annotated = own(audit,'status') || own(audit,'expected') || nonempty(audit.ownership) ||

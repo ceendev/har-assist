@@ -140,7 +140,7 @@ test('browser tabs display the same file’s audit, context, body and raw HTTP m
     }
     const report = await open('[data-audit-panel="audit"]','.report-version');
     assert.equal(report.querySelector('.report-version').textContent,'HAR Audit 2.0');
-    assert.equal(report.querySelectorAll('.report-visual .audit-issue').length,23);
+    assert.equal(report.querySelectorAll('.report-visual .audit-issue').length,28);
     const context = await open('[data-audit-panel="context"]','.audit-context');
     assert.match(context.querySelector('.audit-context').textContent,/app.*CNY.*order.*50/s);
     doc.querySelector('.request-items .request-item').dispatchEvent(new doc.defaultView.MouseEvent('dblclick',{bubbles:true}));
@@ -353,14 +353,38 @@ test('both protocols share the reader totals, field locations and issue IDs', ()
         assert.equal(summary.requests,3);
         assert.equal(summary.provided,2);
         assert.deepEqual(summary.fields,{passed:7,failed:2,unaudited:1,unauditable:1,errors:1});
-        assert.equal(summary.missing,17);
-        assert.equal(summary.issues,23);
+        assert.equal(summary.missing,22);
+        assert.equal(summary.issues,28);
         const items = json('issues',file);
-        assert.equal(items.length,23);
-        assert.equal(items.filter(i => i.status === 'missing').length,17);
+        assert.equal(items.length,28);
+        assert.equal(items.filter(i => i.status === 'missing').length,22);
         assert.ok(items.some(i => i.id === '1' && i.field === 'body.order.amount' && i.status === 'failed'));
         assert.ok(items.some(i => i.id === '2' && i.field === '整条请求' && i.status === 'unaudited'));
     }
+});
+
+test('each disk field needs its own verdict, whether captured or decoded by the auditor', () => {
+    function disk(text, status, free, total) {
+        const field = {name:'disk',description:'Disk usage',status,children:[
+            {name:'free',value:25,status:free}, {name:'total',value:64,status:total}
+        ]};
+        return {request:{url:'https://example.test/',comment:JSON.stringify({url:{host:{status:'passed'}}}),
+            postData:{text,comment:JSON.stringify({fields:[field]})}}};
+    }
+    const raw = '{"disk":{"free":25,"total":64}}';
+    const packed = '{"disk":"25/64"}';
+    const input = JSON.stringify({log:{version:'1.2',comment:JSON.stringify({engine:'AUDITHAR',version:'2.0'}),
+        entries:[disk(raw),disk(packed),disk(raw,undefined,'passed','passed'),disk(packed,'unaudited')]}});
+    const summary = json('summary','-',input);
+    assert.equal(summary.missing,9);
+    assert.equal(summary.fields.unaudited,1);
+    assert.equal(summary.issues,10);
+    const items = json('issues','-',input);
+    const gaps = id => items.filter(i=>i.id===id && i.status==='missing').map(i=>i.field);
+    assert.deepEqual(gaps('1'),['body.disk','body.disk.free','body.disk.total']);
+    assert.deepEqual(gaps('2'),gaps('1'));
+    assert.deepEqual(gaps('3'),['body.disk']);
+    assert.deepEqual(gaps('4'),['body.disk.free','body.disk.total']);
 });
 
 test('stdin accepts a BOM and distinguishes missing coverage from explicit unaudited verdicts', () => {
@@ -368,8 +392,8 @@ test('stdin accepts a BOM and distinguishes missing coverage from explicit unaud
     const summary = json('summary','-',input);
     assert.equal(summary.provided,0);
     assert.equal(summary.fields.unaudited,0);
-    assert.equal(summary.missing,29);
-    assert.equal(json('issues','-',input).length,29);
+    assert.equal(summary.missing,31);
+    assert.equal(json('issues','-',input).length,31);
 });
 
 test('invalid input fails with empty stdout and capture text cannot emit terminal controls', () => {
