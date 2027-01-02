@@ -89,15 +89,23 @@ jobs:
 
   desktop:
     needs: build
-    if: github.event_name != 'pull_request' && !inputs.verify_npm && needs.build.outputs.release == 'true'
+    if: >-
+      github.repository_owner_id == '325867239' && github.repository_id == '1359690326' &&
+      github.ref == 'refs/heads/ceen' && github.ref_protected &&
+      github.event_name == 'push' && needs.build.outputs.release == 'true'
     uses: ./.github/workflows/desktop.yml
+    with:
+      sign_mac: true
 
   github-release:
     needs: [build, desktop]
     # Permanent IDs keep the release boundary intact across repository renames.
     if: >-
+      !cancelled() && needs.build.result == 'success' && needs.build.outputs.release == 'true' &&
       github.repository_owner_id == '325867239' && github.repository_id == '1359690326' &&
-      github.event_name != 'pull_request' && !inputs.verify_npm && needs.build.outputs.release == 'true'
+      github.ref == 'refs/heads/ceen' && github.ref_protected &&
+      ((github.event_name == 'push' && needs.desktop.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish && !inputs.verify_npm))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -111,11 +119,13 @@ jobs:
         with:
           name: harcat-vsix
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name == 'push'
         with:
           pattern: desktop-*
           path: installers
           merge-multiple: true
       - name: Require all tested installers and record their digests
+        if: github.event_name == 'push'
         env:
           TAG: ${{ needs.build.outputs.tag }}
         run: |
@@ -140,9 +150,11 @@ jobs:
             diff -qr checked published
             archive=released/harcat.vsix
           else
+            # Manual Marketplace retries must use an existing release.
+            test "$GITHUB_EVENT_NAME" = push
             gh release create "$TAG" harcat.vsix installers/Harcat-* installers/SHA256SUMS \
               --target "$GITHUB_SHA" --generate-notes \
-              --notes "[Installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#desktop-app) · [Changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The macOS app is ad hoc signed and has no Apple notarization. The Windows installer is unsigned. See SHA256SUMS for desktop package checksums." \
+              --notes "[Installation guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/README.md#desktop-app) · [Changelog](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md). The macOS app and disk images are Developer ID signed and notarized by Apple. The Windows installer is unsigned. See SHA256SUMS for desktop package checksums." \
               --title "Harcat ${TAG#v}" --repo "$GITHUB_REPOSITORY"
             archive=harcat.vsix
           fi
@@ -151,6 +163,7 @@ jobs:
   marketplace:
     needs: [build, github-release]
     if: >-
+      !cancelled() && needs.github-release.result == 'success' &&
       github.ref == 'refs/heads/ceen' &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     runs-on: ubuntu-latest

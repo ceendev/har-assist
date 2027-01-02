@@ -18,7 +18,8 @@ provides the `harcat` executable. See the [installation and migration instructio
 3. Commit the changes and push to `ceen`. [Build and Publish](.github/workflows/actions.yml) compares
    the version with the branch tip before the push. A new version runs the
    [desktop checks](.github/workflows/desktop.yml) on four native runners.
-   When they pass, the workflow creates a tag and a GitHub Release with
+   Both Mac builds must also pass [Developer ID signing and notarization](#macos-signing).
+   When all checks pass, the workflow creates a tag and a GitHub Release with
    `harcat.vsix`, six desktop installers and their `SHA256SUMS`.
 4. After the GitHub Release succeeds, two jobs publish independently.
    Marketplace receives the verified `harcat.vsix` release asset. npm receives
@@ -39,10 +40,9 @@ npm run check:desktop
 npm run package:desktop
 ```
 
-Pull requests and branch pushes without a version change run checks only.
-Tag pushes and version changes on `main` can create GitHub releases. Only
-`ceen` can publish to Marketplace or npm. Both registries require a new
-version for every release.
+Only version changes pushed to protected `ceen` create a release. Pull requests,
+tag pushes, pushes to `main` and pushes without a version change run checks only.
+Both registries require a new version for every release.
 
 If a Marketplace upload fails after GitHub release creation, first check
 the publisher dashboard for an upload still being validated. For a failed
@@ -65,10 +65,9 @@ silicon. Windows checks a per-user NSIS install, its Start menu shortcut and
 uninstall. Ubuntu checks all three Linux packages and installs the DEB.
 The app launches and opens a sample HAR on each runner.
 
-The Mac app currently has an ad hoc signature and no Apple notarization.
-The Windows installer is unsigned. Keep these limitations visible in the
-installation instructions. A successful launch in CI does not establish
-Gatekeeper or SmartScreen approval for internet downloads.
+Mac releases through 0.2.8 have ad hoc signatures. New releases require
+notarized apps and DMGs on both architectures. The Windows installer is
+unsigned and Windows may show a SmartScreen warning.
 
 Once all six assets are available, run the following from the released source.
 
@@ -104,6 +103,46 @@ gh workflow run desktop.yml --repo ceendev/harcat --ref ceen -f verify_winget=tr
   [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/blob/master/CONTRIBUTING.md).
   Check the PR and confirm `winget search --id CeenDev.Harcat --exact`
   returns the new version before announcing catalog availability.
+
+## macOS signing
+
+Use the **Desktop packages** workflow from `ceen` to test Apple signing on
+Intel and Apple silicon without publishing anything.
+
+```sh
+gh workflow run desktop.yml --repo ceendev/harcat --ref ceen -f sign_mac=true
+```
+
+This run submits the app and disk image for each architecture to Apple.
+It leaves only the ad hoc build inputs as short-lived Actions artifacts.
+It does not upload the signed installers, create a tag or update any channel.
+
+The GitHub environment `harcat-macos` allows only the `ceen` branch, with
+administrator bypass disabled. Limit pushes to trusted maintainers, enforce
+protection for administrators and disable force pushes and branch deletion.
+Review changes to all workflows on this branch before pushing. Any workflow
+on an allowed branch can request the environment.
+
+Keep these secrets in **Settings → Environments → harcat-macos**. Rotate
+the certificate and its password together and rerun the check above.
+
+| Environment secret | Contents |
+| --- | --- |
+| `MAC_CERTIFICATE_P12` | Base64 of an encrypted PKCS#12 containing one Developer ID Application identity and its intermediate certificate |
+| `MAC_CERTIFICATE_PASSWORD` | Password for that PKCS#12 |
+| `APPLE_TEAM_ID` | Team that issued the certificate |
+| `APPLE_ID` | Apple developer account email |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for the Apple notary service |
+
+Normal builds use ad hoc signing and have no Apple credentials. A fresh
+GitHub-hosted Mac downloads the tested DMG from the same run. Only
+[`desktop/macos/sign.sh`](desktop/macos/sign.sh) receives the five secrets.
+It signs nested code with Hardened Runtime, submits the app to Apple,
+staples its ticket, then repeats the process for the DMG. The script
+removes the temporary keychain before installing test dependencies or
+launching Harcat. The mounted app must pass signature, ticket, Gatekeeper,
+distribution, architecture and HAR opening checks. A signing failure blocks
+the release. Check the signing order and entitlements when upgrading Electron.
 
 ## Marketplace authentication
 

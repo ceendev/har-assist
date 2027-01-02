@@ -50,7 +50,7 @@ If you installed from `ceendev/harcat/harcat`, keep using that name for upgrades
 You can also [download the DMG](https://github.com/ceendev/harcat/releases/latest)
 for Apple silicon (`arm64`) or Intel (`x64`).
 
-当前版本使用临时签名，尚未通过 Apple 公证。首次打开时系统可能阻止启动。
+0.2.8 及更早的 Mac 版本使用临时签名，未经 Apple 公证，首次打开时系统可能阻止启动。
 请先核对来源和校验值，确认信任该版本后按
 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)
 在「系统设置 → 隐私与安全性」中确认打开。
