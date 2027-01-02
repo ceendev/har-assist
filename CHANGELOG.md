@@ -2,6 +2,14 @@
 
 All notable changes to Harcat are documented here.
 
+## 0.2.7
+
+- Hover over a value or expected value in the Inspector, a detached audit
+  table or a request report to read and copy the full text. Previews preserve
+  line breaks and show HTML tags and template expressions literally.
+- Scroll long previews even in narrow windows. Press `Esc` to dismiss a
+  preview while keeping the request report open.
+
 ## 0.2.6
 
 - Double-click a parent row in Inspector audit tables or detached body views

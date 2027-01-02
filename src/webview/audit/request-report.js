@@ -3,6 +3,7 @@ const { display, displayValue, fieldValue, own, statusText, label, fieldLocation
 const { element } = require('../dom');
 const { icon, button, markDerived, appendRich, warnings, verdict, stats } = require('./audit-ui');
 const { setupReportWindow } = require('./report-window');
+const { attachValuePreview } = require('./audit-hover');
 
 let activeReport;
 function closeReport() {
@@ -14,7 +15,7 @@ function closeReport() {
     dialog.remove();
 }
 function dialogKeys(e) {
-    if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeReport(); }
+    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); closeReport(); }
 }
 
 function property(parent, title, value, scope) {
@@ -158,7 +159,10 @@ function todoRow(file, result, issue, index, columns) {
                     text.className = 'todo-nested';
                 }
             }
-            if (key === 'value' || key === 'expected') cell.append(element('small', 'audit-muted', title));
+            if (key === 'value' || key === 'expected') {
+                cell.append(element('small', 'audit-muted', title));
+                attachValuePreview(cell, data[key]);
+            }
             cell.append(text);
         }
     }

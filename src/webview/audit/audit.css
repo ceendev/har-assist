@@ -47,7 +47,7 @@
     background-image: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent));
 }
 .audit-table tr[hidden] { display: none; }
-.audit-table td:nth-child(2), .audit-table td:nth-child(3) {
+.audit-table td:nth-child(2), .audit-table td:nth-child(3), .audit-hover.audit-hover-value {
     font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums;
 }
 .audit-cell-note {
@@ -66,6 +66,7 @@
     border: 1px solid var(--vscode-editorHoverWidget-border, var(--audit-border));
     border-radius: 5px; box-shadow: 0 3px 12px var(--vscode-widget-shadow, #0003);
 }
+.audit-dialog > .audit-hover { position: absolute; max-width: min(560px, 100% - 16px); }
 .audit-hover > .audit-fragment { max-height: none; }
 .audit-resizer { cursor: col-resize; position: absolute; width: 8px; right: -1px; inset-block: 0; touch-action: none; }
 

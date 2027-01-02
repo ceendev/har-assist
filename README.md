@@ -11,7 +11,7 @@
 Open a `.har` file to inspect requests and responses in a read-only editor.
 Harcat can open large captures that exceed VS Code's text-document size limit.
 
-Harcat 0.2.6 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
+Harcat 0.2.7 reads [HAR Audit 2.0](AUDITHAR2.0.md) directly from HAR
 comments. Try the [order example](docs/examples/har-audit-2.0.example.har).
 Standard HAR, Reqable and [HAR Audit 1.0](AUDITHAR.md) files still open as usual.
 
@@ -83,9 +83,10 @@ See the [CLI guide](src/cli/README.md) for link lifetime, JSON output and exit c
 - Inspect the request host, path, query parameters and headers. Audited fields
   expand into a nine-column tree with values and expected values side by side.
   Double-click a parent row or click its arrow to fold or expand the branch.
-  Nested rows retain their folded state. Hover over descriptions, inputs,
-  algorithms and additional information to read full notes and interact with
-  rendered HTML.
+  Nested rows retain their folded state. Hover over a value or expected value
+  in the tree or a request report to read and copy the full text. Line breaks,
+  HTML tags and template expressions appear as written. Descriptions, inputs,
+  algorithms and additional information still support interactive HTML previews.
 - A light teal background identifies child fields derived by the audit in
   field trees and reports. In a request body, JSON objects and arrays with
   members show `-` in the value column. Expand the row to read each member.
@@ -184,7 +185,9 @@ Reqable 的「备注」读写 **`log.entries[i].comment`**。Harcat 只读展示
 
 ![订单金额的原始值为 90，复核结果为 100，淡青色标出审计解析的单价和数量](docs/images/har-audit-2.0.png)
 
-悬停在「描述」「输入」「算法」或「补充信息」上可查看全文或渲染后的 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
+鼠标悬停在「值」或「预期值」上，可在浮窗中查看完整的纯文本。原有换行会保留，HTML 标签和模板表达式按原文显示。分组或缺省值的占位符不会弹出浮窗。
+
+「描述」「输入」「算法」和「补充信息」的浮窗支持渲染 HTML。将鼠标移入浮窗可滚动、选取文字或操作控件。移开鼠标或按 `Esc` 收起浮窗。
 
 2.0 文件自动显示「审计」入口。提供上下文时显示「上下文」入口，提供脚本时显示「脚本」选项卡。打开文件不会执行审计脚本，只有主动操作才会在隔离环境中复核。普通 HAR 和 Reqable 文件无需转换。响应字段不参与报告统计。
 
@@ -225,6 +228,7 @@ Inspector 和独立正文页使用同一份字段列表。请求体的顶层字�
 
 - **字段统计**分列显示独立字段结论和审计缺失。整条请求的问题也会列入待办，但不计入字段统计。示例第二条请求有 1 项整条「未审计」和 14 项字段「审计缺失」，可分别筛选。
 - **搜索待办**可以按名称、位置、值、预期值、归属或路径查找。存在多种状态时可叠加筛选。例如选择「未通过」后输入 `amount`，即可定位到订单金额。这里的筛选不影响主列表。
+- **悬停查看**「值」或「预期值」的完整纯文本。浮窗打开时，按一次 `Esc` 收起浮窗，再按一次关闭报告。
 - **滚动查看**较长的待办列表、请求详情和字段值。窗口较矮时，统计和待办一起滚动，标题栏始终可见。
 - **展开一行**可对比完整值，阅读补充信息、描述、输入和算法，查看字段路径和原始引用。位置中的方括号使用 HAR 数组从 0 开始的下标，`参数 [1]` 指第二个参数，即使同名也能区分。按 `Esc` 关闭弹窗。
 
@@ -284,7 +288,7 @@ for versioning, verification and retries.
 ## License and attribution
 
 Harcat is released under GPL-3.0 and retains the original project's license
-and copyright notices. See the [source for 0.2.6](https://github.com/ceendev/harcat/tree/v0.2.6)
+and copyright notices. See the [source for 0.2.7](https://github.com/ceendev/harcat/tree/v0.2.7)
 and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The Harcat icon was created specifically for this project without using the

@@ -1072,6 +1072,74 @@ function auditedBody(ui) {
     return ui.query('.request-panel .page.show .audit-table');
 }
 
+test('value and expected previews show literal text in the Inspector and detached tables', async t => {
+    const actual = '<strong>{{field.name}}</strong>\n' + '明细 '.repeat(90) + '末尾';
+    const expected = '<input value="25"> & {{field.value}}\n<script>window.bad=1</script>';
+    const item = entry(JSON.stringify({disk:actual,zero:0,absent:null}));
+    item.request._audit = {id:'one',name:'Read',postData:[
+        {name:'disk',expected}, {name:'zero',expected:false}
+    ]};
+    const ui = await showLog(t,{entries:[item]});
+    const table = auditedBody(ui);
+    async function preview(view,cell,label,text) {
+        cell.dispatchEvent(new view.window.MouseEvent('mouseover',{bubbles:true}));
+        await new Promise(resolve => setTimeout(resolve,320));
+        const popup = view.query('.audit-hover');
+        if (text === undefined) return assert.equal(popup,null);
+        assert.ok(popup,label);
+        assert.equal(popup.getAttribute('aria-label'),label);
+        assert.equal(popup.textContent,text);
+        assert.equal(popup.childElementCount,0);
+        assert.equal(view.window.bad,undefined);
+        view.window.document.dispatchEvent(new view.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        assert.equal(view.query('.audit-hover'),null);
+    }
+    const rows = table.tBodies[0].rows;
+    await preview(ui,rows[0].cells[1],'值',actual);
+    await preview(ui,rows[0].cells[2],'预期值',expected);
+    await preview(ui,rows[1].cells[1],'值','0');
+    await preview(ui,rows[1].cells[2],'预期值','false');
+    await preview(ui,rows[2].cells[1],'值','null');
+    await preview(ui,rows[2].cells[2],'预期值',undefined);
+    ui.click('.request-panel .har-body-viewer .body-viewer-tools',true);
+    await Promise.all(ui.pending);
+    const body = await openDOM(t,ui.host.panels.at(-1));
+    const cells = body.query('.audit-table').tBodies[0].rows[0].cells;
+    await preview(body,cells[1],'值',actual);
+    await preview(body,cells[2],'预期值',expected);
+});
+
+test('request report previews are literal, keep the report open on Escape and preserve row clicks', async t => {
+    const log = sample();
+    const tag = log.entries[0].request.queryString[1];
+    tag.value = '<b>actual</b>';
+    tag._audit.expected = '<input value="expected"> {{field.value}}';
+    const ui = await showLog(t,log);
+    ui.click('.audit-report-button');
+    const dialog = ui.query('.audit-dialog');
+    const row = dialog.querySelector('.todo-row');
+    const escape = () => ui.window.document.dispatchEvent(new ui.window.KeyboardEvent('keydown',{
+        key:'Escape',bubbles:true,cancelable:true
+    }));
+    for (const [col,expected] of [['value',tag.value],['expected',tag._audit.expected]]) {
+        const cell = row.querySelector('.todo-' + col);
+        cell.dispatchEvent(new ui.window.MouseEvent('mouseover',{bubbles:true}));
+        await new Promise(resolve => setTimeout(resolve,320));
+        const popup = dialog.querySelector('.audit-hover');
+        assert.ok(popup);
+        assert.equal(popup.textContent,expected);
+        assert.equal(popup.childElementCount,0);
+        assert.equal(row.querySelector('.todo-toggle').getAttribute('aria-expanded'),'false');
+        if (col === 'value') escape();
+        else cell.click();
+        assert.equal(dialog.querySelector('.audit-hover'),null);
+        assert.equal(dialog.open,true);
+    }
+    assert.deepEqual(cells(dialog,'.todo-comparison dd'),[tag.value,tag._audit.expected]);
+    escape();
+    assert.equal(ui.query('.audit-dialog'),null);
+});
+
 test('the four audit notes have a hoverable preview of rendered content, including in detached bodies', async t => {
     const log = sample();
     const amount = log.entries[0].request._audit.postData[0].children[2];
@@ -1084,7 +1152,7 @@ test('the four audit notes have a hoverable preview of rendered content, includi
     const leave = (view, el) => el.dispatchEvent(new view.window.MouseEvent('mouseout', { bubbles:true }));
     const wait = () => new Promise(resolve => setTimeout(resolve, 350));
     const preview = () => ui.query('.audit-hover');
-    hover(ui,row.cells[2]);
+    hover(ui,row.cells[3]);
     await wait();
     assert.equal(preview(),null);
     hover(ui,row.cells[4]);

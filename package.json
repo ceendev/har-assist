@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "Harcat - Har File Viewer & Http Archive Viewer",
   "description": "Explore HAR and Reqable captures, compare requests and responses, and review HAR Audit 1.0 and 2.0 reports.",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "publisher": "suminwell",
   "homepage": "https://github.com/ceendev/harcat",
   "license": "GPL-3",

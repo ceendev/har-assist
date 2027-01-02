@@ -1,7 +1,7 @@
 /* eslint-env browser */
 const { display, displayValue, fieldValue, label, tableChildren, hasVerdict } = require('./audit-data');
 const { markDerived } = require('./audit-ui');
-const { renderNoteCell } = require('./audit-hover');
+const { renderNoteCell, attachValuePreview } = require('./audit-hover');
 const { element } = require('../dom');
 
 const columns = [
@@ -109,8 +109,11 @@ function renderTable(container, nodes, scope) {
         // An individual scalar keeps its original value even when an audit
         // adds children. Expanded containers already show their data below.
         const group = node.bodyGroup || (node.rawJSON !== undefined && node.children?.length);
-        row.insertCell().textContent = group ? '-' : fieldValue(node);
-        row.insertCell().textContent = displayValue(a.expected);
+        for (const text of [group ? '-' : fieldValue(node), displayValue(a.expected)]) {
+            const cell = row.insertCell();
+            cell.textContent = text;
+            attachValuePreview(cell, text);
+        }
         row.insertCell().textContent = display(a.ownership);
         const context = { ...scope, node, audit:node.audit };
         for (const text of [a.description, a.inputs, a.algorithm, a.information]) {

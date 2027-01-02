@@ -14,23 +14,40 @@ function dismiss() {
     active = null;
 }
 
-function place(popup, cell) {
+function place(popup, cell, pointerY) {
     const box = cell.getBoundingClientRect();
-    const viewport = cell.closest('.audit-viewport').getBoundingClientRect();
-    const top = Math.max(0, box.top, viewport.top);
-    const bottom = Math.min(innerHeight, box.bottom, viewport.bottom);
+    const viewport = cell.closest('.audit-viewport, .todo-scroll').getBoundingClientRect();
+    // Modal dialogs live in the top layer. Position their previews
+    // relative to the dialog instead of the browser viewport.
+    const frame = popup.closest('dialog')?.getBoundingClientRect() ||
+        {top:0, left:0, width:innerWidth, height:innerHeight};
+    let top = Math.max(0, Math.max(box.top, viewport.top) - frame.top);
+    let bottom = Math.min(frame.height, Math.min(box.bottom, viewport.bottom) - frame.top);
     const margin = 8;
-    const above = top > innerHeight - bottom;
-    const room = (above ? top : innerHeight - bottom) - margin;
-    popup.style.maxHeight = Math.max(0, Math.min(room, innerHeight * 0.55)) + 'px';
+    // A long value can fill the viewport. Leave the pointer clear while
+    // allowing the preview to overlap the rest of that tall row.
+    if (bottom - top > frame.height / 2) {
+        top = pointerY - frame.top - margin;
+        bottom = pointerY - frame.top + margin;
+    }
+    const above = top > frame.height - bottom;
+    const room = (above ? top : frame.height - bottom) - margin;
+    popup.style.maxHeight = Math.max(0, Math.min(room, frame.height * 0.55)) + 'px';
     popup.style.top = above ? 'auto' : bottom + 'px';
-    popup.style.bottom = above ? (innerHeight - top) + 'px' : 'auto';
-    const center = (Math.max(box.left, viewport.left) + Math.min(box.right, viewport.right)) / 2;
+    popup.style.bottom = above ? (frame.height - top) + 'px' : 'auto';
+    const center = (Math.max(box.left, viewport.left) + Math.min(box.right, viewport.right)) / 2 - frame.left;
     const width = popup.offsetWidth;
-    popup.style.left = Math.max(margin, Math.min(center - width / 2, innerWidth - margin - width)) + 'px';
+    popup.style.left = Math.max(margin, Math.min(center - width / 2, frame.width - margin - width)) + 'px';
 }
 
 function showContent(popup, content, signal) {
+    // Captured and expected values are literal data, including any HTML
+    // or template syntax. Only note cells use rendered fragments.
+    if (typeof content === 'string') {
+        popup.classList.add('audit-hover-value');
+        popup.textContent = content;
+        return;
+    }
     const source = content.querySelector('.audit-fragment');
     if (!source) {
         popup.textContent = content.textContent;
@@ -44,12 +61,13 @@ function showContent(popup, content, signal) {
     popup.append(host);
 }
 
-function enter(cell, content) {
+function enter(cell, content, pointerY) {
     if (active?.cell === cell) {
         clearTimeout(active.hide);
         return;
     }
     dismiss();
+    const dialog = cell.closest('dialog');
     const popup = document.createElement('div');
     popup.className = 'audit-hover';
     popup.tabIndex = 0;
@@ -66,29 +84,47 @@ function enter(cell, content) {
         current.hide = setTimeout(dismiss, 180);
     }
     cell.addEventListener('mouseout', leave, options);
+    cell.addEventListener('mousemove', e => {
+        if (!popup.isConnected) pointerY = e.clientY;
+    }, options);
     popup.addEventListener('mouseout', leave, options);
     popup.addEventListener('mouseover', () => clearTimeout(current.hide), options);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') dismiss(); }, options);
-    document.addEventListener('scroll', e => { if (e.target.contains(cell)) dismiss(); }, options);
-    document.addEventListener('click', e => { if (!inside(e.target)) dismiss(); }, options);
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.isComposing) return;
+        if (dialog && popup.isConnected) e.preventDefault();
+        dismiss();
+    }, options);
+    document.addEventListener('scroll', e => {
+        // A final scroll event may follow mouseover at the new position.
+        if (e.target.contains(cell) && (popup.isConnected || !cell.matches(':hover'))) dismiss();
+    }, options);
+    document.addEventListener('click', e => {
+        if (!inside(e.target) || (dialog && cell.contains(e.target))) dismiss();
+    }, options);
     window.addEventListener('resize', dismiss, options);
     window.addEventListener('blur', dismiss, {signal:events.signal});
     window.addEventListener('pagehide', dismiss, options);
     current.show = setTimeout(() => {
         if (!cell.isConnected) return dismiss();
         showContent(popup, content, events.signal);
-        document.body.append(popup);
-        place(popup, cell);
+        (dialog || document.body).append(popup);
+        place(popup, cell, pointerY);
         if (typeof ResizeObserver === 'function') {
             current.observer = new ResizeObserver(() => {
                 if (active !== current) return;
                 if (!cell.isConnected || !cell.getClientRects().length) return dismiss();
-                place(popup,cell);
+                place(popup, cell, pointerY);
             });
             current.observer.observe(cell);
             current.observer.observe(popup);
         }
     }, 240);
+}
+
+function attachValuePreview(cell, text) {
+    // Actual strings containing either dash are displayed with quotes.
+    if (text === undefined || text === '-' || text === '—') return;
+    cell.addEventListener('mouseover', e => enter(cell, text, e.clientY));
 }
 
 function renderNoteCell(cell, text, context) {
@@ -97,7 +133,7 @@ function renderNoteCell(cell, text, context) {
     content.className = 'audit-cell-note';
     renderFragment(content, text, context);
     cell.append(content);
-    cell.addEventListener('mouseover', () => enter(cell, content));
+    cell.addEventListener('mouseover', e => enter(cell, content, e.clientY));
 }
 
-module.exports = { renderNoteCell };
+module.exports = { renderNoteCell, attachValuePreview };
