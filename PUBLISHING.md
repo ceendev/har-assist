@@ -85,11 +85,19 @@ gh workflow run desktop.yml --repo ceendev/harcat --ref ceen -f verify_winget=tr
   generated `$dist/harcat.rb` there. Commit and push it to `ceen` without
   changing the package version. Verify a fresh install using the
   [documented tap](README.md#macos) and check the installed app version.
-- The manual WinGet job uses the published installer and Microsoft's client
-  on a fresh Windows runner. It runs `winget validate` and `winget install`
-  against the local manifest, opens the app and verifies removal. Compare
-  the `verified-winget-manifest` artifact with `$dist/winget`. Submit only
-  that version's manifest directory to
+- The manual WinGet job runs `winget validate` and `winget download` on a
+  fresh Windows runner. It verifies the downloaded EXE against `SHA256SUMS`,
+  runs the NSIS installer with `/S`, checks the Start menu shortcut, opens
+  the app and verifies removal. Compare the `verified-winget-manifest`
+  artifact with `$dist/winget`.
+- Test `winget install --manifest` separately. Windows may prompt before
+  starting an unsigned EXE from a local manifest. On a disposable Windows
+  desktop with WinGet 1.28 or newer, install the desktop test dependencies
+  with `npm ci --prefix desktop --ignore-scripts` and extract the verified
+  artifact into `dist/desktop/winget`. In an elevated PowerShell, run
+  `./desktop/test/windows.ps1 -Source WinGetManifest`. This enables local
+  manifests on the test machine. Record any Windows prompts in the PR.
+- Submit only that version's manifest directory to
   [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/blob/master/CONTRIBUTING.md).
   Check the PR and confirm `winget search --id CeenDev.Harcat --exact`
   returns the new version before announcing catalog availability.

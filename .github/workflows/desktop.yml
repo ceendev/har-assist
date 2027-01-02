@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_winget:
-        description: Validate and install the published version using WinGet
+        description: Validate the manifest, download with WinGet and test the installer
         type: boolean
         default: false
   push:
@@ -96,14 +96,16 @@ jobs:
           gh release download "v$version" -p SHA256SUMS -D dist/desktop --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE) { throw 'Release checksums not found.' }
           node desktop/manifests.mjs dist/desktop/SHA256SUMS
-      - name: Test the manifest and installer with the Microsoft client
+      - name: Prepare the Microsoft client
         run: |
           if (!(Get-Command winget -ErrorAction SilentlyContinue) -or [version]((winget --version).TrimStart('v')) -lt [version]'1.28') {
             Install-Module Microsoft.WinGet.Client -Repository PSGallery -Force -Scope CurrentUser
             Repair-WinGetPackageManager -Latest -Force
           }
           winget --version
-          ./desktop/test/windows.ps1 -FromWinGet
+      - name: Validate, download via WinGet and test the published installer
+        timeout-minutes: 5
+        run: ./desktop/test/windows.ps1 -Source WinGetDownload
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verified-winget-manifest

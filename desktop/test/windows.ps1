@@ -1,22 +1,42 @@
 # Run on a clean, disposable Windows runner.
-param([switch] $FromWinGet)
+param([ValidateSet('Build', 'WinGetDownload', 'WinGetManifest')] [string] $Source = 'Build')
 $ErrorActionPreference = 'Stop'
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\85c07799-0902-500f-98d3-021b207ed1db'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Harcat.lnk'
 if ((Test-Path $key) -or (Test-Path $link)) { throw 'Harcat is already installed.' }
 
-if ($FromWinGet) {
+if ($Source -ne 'Build') {
     $manifest = Resolve-Path "dist/desktop/winget/manifests/c/CeenDev/Harcat/$version"
     winget validate --manifest $manifest
     if ($LASTEXITCODE) { throw 'Invalid WinGet manifest.' }
     winget settings --enable LocalManifestFiles
     if ($LASTEXITCODE) { throw 'Could not enable local manifests on the runner.' }
+}
+
+if ($Source -eq 'WinGetManifest') {
     winget install --manifest $manifest --silent --disable-interactivity
     if ($LASTEXITCODE) { throw 'WinGet install failed.' }
 } else {
-    $installer = Resolve-Path "dist/desktop/release/Harcat-$version-windows-x64.exe"
-    $install = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+    $file = "Harcat-$version-windows-x64.exe"
+    if ($Source -eq 'WinGetDownload') {
+        # Windows can prompt before an unsigned installer starts from a local
+        # manifest. Test WinGet download and the verified NSIS installer separately.
+        $dest = Join-Path $PWD 'dist/desktop/download'
+        winget download --manifest $manifest --download-directory $dest --disable-interactivity
+        if ($LASTEXITCODE) { throw 'WinGet download failed.' }
+        $packages = @(Get-ChildItem $dest -File -Filter '*.exe')
+        if ($packages.Count -ne 1) { throw 'Expected exactly one WinGet installer.' }
+        $installer = $packages[0].FullName
+        $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+        if ((Get-Content dist/desktop/SHA256SUMS) -notcontains "$hash  $file") {
+            throw 'Downloaded installer does not match the published release.'
+        }
+        Write-Host "Verified $file from WinGet against SHA256SUMS ($hash)."
+    } else {
+        $installer = Resolve-Path "dist/desktop/release/$file"
+    }
+    $install = Start-Process -FilePath $installer -ArgumentList '/S' -NoNewWindow -Wait -PassThru
     if ($install.ExitCode) { throw "NSIS install failed ($($install.ExitCode))." }
 }
 $info = Get-ItemProperty $key
